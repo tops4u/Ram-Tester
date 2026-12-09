@@ -39,23 +39,30 @@ Note: The "16K×1 (4816, 5V)" row contains CMOS 4116-class devices and 5V-only r
 
 ## Static RAM (SRAM)
 
-Unlike every other chip in this reference the **2114 is static RAM** (no refresh). On the tester it must be inserted **rotated 180°** — its Vcc/GND are swapped versus DRAM (see the manual). It is verified with a March C- algorithm and graded into an indicative speed class shown as **-20 / -30 / -45** (≈ 200 / 300 / 450 ns; a room-temperature indication, not a guaranteed bin).
+Unlike every other chip in this reference the **2114** and the **2147** are **static RAM** (no refresh). On the tester both must be inserted **rotated 180°** — their Vcc/GND are swapped versus DRAM (see the manual). Both are verified with a March C- algorithm. The 2114 is also graded into an indicative speed class shown as **-20 / -30 / -45** (≈ 200 / 300 / 450 ns; a room-temperature indication, not a guaranteed bin); the 2147 gets no speed class.
 
 The 2114 (1024 × 4, 18-pin, common I/O) was one of the most heavily second-sourced SRAMs ever made — essentially any device carrying a "2114" number in the standard 18-pin pinout works.
 
 ### Manufacturer cross-reference (2114, 1K×4 NMOS)
 
-| Manufacturer | Part number(s) | Notes |
-|--------------|----------------|-------|
-| Intel | 2114, 2114A, P2114, D2114 | Originator; "A" = faster grade |
-| AMD | AM9114 | |
-| Motorola | MCM2114, MCM21L14 | "21L14" = low-power |
-| National Semiconductor | MM2114 | |
-| NEC | µPD2114 | |
-| Hitachi | HM472114 | |
-| Toshiba | TMM2114, TMM314 | |
-| OKI | MSM2114 | |
-| Synertek | SY2114 | |
+| Manufacturer | 2114 part number(s) | 2147 part number(s) | Notes |
+|--------------|---------------------|---------------------|-------|
+| Intel | 2114, 2114A, P2114, D2114 | 2147, 2147H, D2147H, M2147H/MD2147H | Originator of both; "A"/"H" = faster grade; M/MD = military |
+| AMD | AM9114 | AM2147, AM21L47, AM9147 | "21L47" = low-power |
+| Motorola | MCM2114, MCM21L14 | MCM2147, MCM2147H | "L" = low-power |
+| National Semiconductor | MM2114 | MM2147, MM2147L, NMC2147H | "L" = low-power; NMC2147H = later fast version |
+| NEC | µPD2114 | µPD2147 (-2/-3/-5) | |
+| Hitachi | HM472114 | HM6147 (P/LP/H) | 2147 slot is CMOS, but uses the same pinout |
+| Toshiba | TMM2114, TMM314 | TMM315D (-1) | Own type numbers (TMM314 / TMM315) |
+| OKI | MSM2114 | – | No NMOS 2147 found; only a CMOS 4K×1 (MSM5104), pin compatibility not confirmed |
+| Synertek | SY2114 | SY2147, SY2147H | |
+| Texas Instruments | TMS2114, TMS2114L | TMS2147, TMS21L47 | "L" = low-power |
+| Fujitsu | MB8114 | MBM2147 | MB8114 = "high speed" 1K×4; Fujitsu cross-reference lists MBM2147 against the Intel 2147 |
+| Mostek | MK4114 | MK2147 | MK4114: 1K×4, 200 ns+; 2114 pinout not confirmed |
+| Thomson | – | ET2147H, ETL2147H | No 1K×4 type found; "L" = low-power |
+| UMC | UM6114 | UM2147 | UM6114 = CMOS 1K×4, sold as a 2148 equivalent (2148 shares the 2114 pinout); no NMOS UM2114 found |
+| Cypress | CY7C148, CY7C149 | CY7C147 | Later CMOS successors (2148/2149 class); CY7C148 = auto power-down |
+| Performance Semiconductor | P4C148, P4C149 | P4C147 | Later CMOS successors, up to 10 ns; P4C148 = low-power standby, P4C149 = fast chip select |
 
 …and many further second-sources (Signetics, Fairchild, Mostek, EMM, Eastern-Bloc analogs, etc.) — any standard-pinout 2114 is fine.
 
@@ -88,6 +95,26 @@ The 2114 (1024 × 4, 18-pin, common I/O) was one of the most heavily second-sour
 | Nintendo arcade (Donkey Kong, DK Jr., Popeye) | video / work RAM | |
 | S-100 / Z80 / 6502 trainers & SRAM boards | main or scratch RAM | widespread |
 | Disk-drive controllers, printer buffers, drum machines | buffer / scratch RAM | many early-1980s designs |
+
+### 2147 (4K×1, separate data in / data out) — supported since firmware 5.2.0
+
+The 2147 (4096 × 1, 18-pin) is a fast static RAM with separate data input and output, in grades of roughly 35 to 85 ns. The tester checks its function, not its speed: these access times are shorter than it can resolve. Pinout: Vcc pin 18, GND pin 9, Dout pin 7, /WE pin 8, /CE pin 10, Din pin 11.
+
+| Manufacturer | Part number(s) | Notes |
+|--------------|----------------|-------|
+| Intel | 2147, 2147H | Originator; "H" = faster version. **2147 verified on the tester** |
+| Hitachi | HM6147 | CMOS, pin-compatible — not yet tested on the tester |
+| Performance Semiconductor | P4C147 | CMOS, pin-compatible — not yet tested on the tester |
+| Cypress | CY7C147 | CMOS, pin-compatible — not yet tested on the tester |
+
+### Systems using the 2147
+
+| System / Board | Notes |
+|----------------|-------|
+| Namco arcade (Galaga, Bosconian) | |
+| Nichibutsu arcade (Crazy Climber) | |
+| S-100 memory cards | |
+| Cache memories of early-1980s computers and controllers | fast static RAM |
 
 No warranty that this listing is complete or 100% correct — always verify with the individual datasheet (pinout and supply especially).
 
@@ -452,4 +479,7 @@ Used primarily in Amiga 3000 ZIP fast-RAM.
 Used in certain Amiga expansions (A2058), some ISA RAM boards, and industrial system RAM.
 
 ### 2114 (1K×4 SRAM)
-The tester's only **static**-RAM type (no refresh; insert rotated 180°). Ubiquitous late-1970s/1980s 1K×4 SRAM — most famously the **Commodore 64/128 colour RAM** (the classic C64 U6), plus Sinclair ZX80/ZX81, Acorn Atom, Commodore VIC-20, and a huge range of arcade boards (Pac-Man and most Namco/Nintendo hardware) for video and work RAM.
+One of the tester's two **static**-RAM types, with the 2147 (no refresh; insert rotated 180°). Ubiquitous late-1970s/1980s 1K×4 SRAM — most famously the **Commodore 64/128 colour RAM** (the classic C64 U6), plus Sinclair ZX80/ZX81, Acorn Atom, Commodore VIC-20, and a huge range of arcade boards (Pac-Man and most Namco/Nintendo hardware) for video and work RAM.
+
+### 2147 (4K×1 SRAM)
+Fast static RAM with separate data in / data out (no refresh; insert rotated 180°; supported since firmware 5.2.0). Used on arcade boards such as Namco Galaga and Bosconian or Nichibutsu Crazy Climber, on S-100 memory cards and in cache memories.

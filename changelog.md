@@ -1,7 +1,22 @@
 # Changelog
 
+### 5.2.0 (2026-12-09)
+* New: **2147** 4K × 1 static RAM support (2147, 2147H and pin-compatible types). **WARNING:** like the 2114 it must be inserted rotated by 180°. Display "2147 4Kx1", LED 2 green + 5 orange. No speed class: the 2147 is faster than the tester can resolve.
+* Fixed: 
+  * Again minor Timing Fixes after major refactoring.
+  * 16-pin address test (4164, 4816, 41256): rows are now refreshed while the test runs. 
+  * 18-pin address test (4416, 4464): the refresh could be to slow during the test.
+  * 4416/4464: an interrupt could stretch one RAS window to the 10 µs limit. 
+  * CBR counter test (Loop mode): the countdown display left the RAM without refresh for 14 ms every second. It is now refreshed in between.
+  * 2114: the chip no longer drives its outputs against the tester for a moment at the start and end of every write.
+  * 4116/4027: the address test now runs in every Loop mode run, as on all other types.
+  * 16-pin type detection no longer depends on cell (0,0) being good.
+  * Loop mode with 32K detection: a half-good chip that passed in the 2 ms class no longer fails the second run.
+  * 2114: an address fault is now reported as "SRAM Error" instead of "Addressline A<n>".
+* Clarification: Several pins shorted to VCC: the first pin in bit order is reported.
+
 ### 5.1.2 (2026-09-12)
-* **CRITICAL** During extended Testing it was noticed that mostly when using the SOJ Adapter small differences in line capacitance may trigger a false "SHORT Pin <Dout>" Error. This was due to the fact that the new Vcc Short Test was driving all Control Pins at once, so small delays caused the Output Pin to leave its Open State and go either low or high which was considered a Short. This Error is sporadic but not limited to the SOJ Adapter. Small differences in the RAMs Input capacitance may trigger it as well. 
+* **CRITICAL** During extended Testing it was noticed that mostly when using the SOJ Adapter small differences in line capacitance may trigger a false "SHORT Pin <Dout>" Error. This was due to the fact that the new Vcc Short Test was driving all Control Pins at once, so small delays caused the Output Pin to leave its Open State and go either low or high which was considered a Short. This Error is sporadic but not limited to the SOJ Adapter. Small differences in the RAM's Input capacitance may trigger it as well. 
 
 ### 5.1.1 (2026-09-08)
 * New MARCH-style row/column address test on all sockets — catches decoder aliasing (two rows or columns hitting the same cells) that the old per-line check missed.
@@ -27,7 +42,7 @@
 * Some minor fixes for GND Short check on 16Pin Types, Self-Test Text / Display Errors, etc.
 
 ### 5.0.7 (2026-06-23)
-* Fixed: 1306 OLED Displays in TH-PCBs v3 may encounter Problems with earliert 5.x Releases due to increased speed and direct drive, reverted to open drain and ~100kHz. No other fixes. If you did not encounter any OLED issues, there is no benefit in upgrading.
+* Fixed: 1306 OLED Displays in TH-PCBs v3 may encounter Problems with earlier 5.x Releases due to increased speed and direct drive, reverted to open drain and ~100kHz. No other fixes. If you did not encounter any OLED issues, there is no benefit in upgrading.
 
 ### 5.0.6 (2026-06-18)
 * Changed Self-Test LED behaviour to stay orange and flash during 20Pin->All test and only switch to green once all pins are ok.
@@ -35,16 +50,16 @@
 * Added Signal Names for Pin Shorts for 16 and 20 Pin Types. 18 Pin types are ambiguous as there are various Pinouts for this size - here still pin numbers are used. 
 
 ### v5.0.5 (2026-06-13)
-* Major: Replaced Pattern Checks with Checkerboard Checks. Rams that support Hidden Refresh will be checked on all Cells simultaneously, those who don't with current and last row. Checks run forward and backwards (Row- and Columnwise).
+* Major: Replaced Pattern Checks with Checkerboard Checks. RAMs that support Hidden Refresh will be checked on all Cells simultaneously, those who don't with current and last row. Checks run forward and backwards (Row- and Columnwise).
 * Major: Adjusted Timing to be more Spec-Compliant
 * Fixed: Addressing Error caused part of 41257 remain untested. 
 * Fixed: Various bugs found during an in-depth Anthropic Fable code review.
-* New: SRAM 2114 1Kx4 Support: **WARNING:** 2114 RAMs need to be turned 180° around as they have VCC & GND swapped vs. all other DRAMs that can be testet in this Tester! 2114 RAM will be tested in 3 speed categories (not 100% Sharp) as indication.
+* New: SRAM 2114 1Kx4 Support: **WARNING:** 2114 RAMs need to be turned 180° around as they have VCC & GND swapped vs. all other DRAMs that can be tested in this Tester! 2114 RAM will be tested in 3 speed categories (not 100% sharp) as indication.
 * New: Configuration Options: 
   1. 32K Support: This Option will Enable or Disable the Checks for 3732/4532 RAM Chips. Default: Enabled
   2. Loop Mode: Enables continuous Testing of RAM Chips. Will test the CBR Counter on RAMs that support that feature. Default: Disabled
-  3. Dim Display: Lowers Display brightness to aviod burn in when used longer periods of time i.e. Loop Tests. Default: Disabled
-* Open Issues: 41257 Nibble RAM Timing needs to be further adjusted to comply with Specs - current Test Rams work at room temperature. 
+  3. Dim Display: Lowers Display brightness to avoid burn-in when used longer periods of time i.e. Loop Tests. Default: Disabled
+* Open Issues: 41257 Nibble RAM Timing needs to be further adjusted to comply with Specs - current Test RAMs work at room temperature. 
 
 ### v4.2.3 (2026-03-20)
 - Fixed the logic for MSM3732 and TMS4532, which is now also verified — please check the Docs on this!

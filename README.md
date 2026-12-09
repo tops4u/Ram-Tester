@@ -2,7 +2,7 @@
 **Fast, open-source DIY tester for vintage DRAM/SRAM** — auto-detects the
 chip type, runs every test, gives a clear good/bad in seconds.
 
-[GPL v3] [Firmware 5.1.2] · C64 · Amiga · Atari · ST · Apple II · Spectrum
+[GPL v3] [Firmware 5.2.0] · C64 · Amiga · Atari · ST · Apple II · Spectrum
 
 ## What this project is
 A fast, open-source DIY RAM tester for vintage RAM chips used in C64, Amiga, Atari, and other retro computers. Built around a 16MHz ATmega328P on a custom PCB, it tests memory thoroughly in seconds and supports a wide range of chip types with optional OLED feedback.
@@ -21,9 +21,9 @@ A fast, open-source DIY RAM tester for vintage RAM chips used in C64, Amiga, Ata
 ## Why this tester?
 - **No chip knowledge needed** – Set the pin count via DIP switch — the tester auto-detects the chip type and runs all tests automatically. No selecting algorithms, no choosing the right socket, no menus, no datasheet lookups. Grab a chip, plug it in, get a result.
 - **Fast** – Full test in under 8 seconds for a 41256. Test a whole tray of chips in minutes.
-- **Thorough** – While other testers require you to choose between test modes, this one runs them all: March-B address decoder test, memory patterns, crosstalk, retention time, CAS-before-RAS refresh, fast page mode, static column mode, short detection (VCC, GND and pin-to-pin).
+- **Thorough** – While other testers require you to choose between test modes, this one runs them all: March-B address decoder test, memory patterns, crosstalk, retention time, CAS-before-RAS refresh, fast page mode, static column mode, short detection (VCC, GND and between address lines).
 - **Practical** – Broken is broken. You get a clear good/bad result because a DRAM chip can't be repaired anyway.
-- **Safe** – Short-circuit protection, current limiting via resettable fuse, short detection against VCC, GND and between pins. Self-test mode included.
+- **Safe** – Short-circuit protection, current limiting via resettable fuse, short detection against VCC, GND and between address lines. Self-test mode included.
 - **Fully Open Source** – Hardware, firmware, schematics. No black box.
 
 ---
@@ -68,8 +68,10 @@ A fast, open-source DIY RAM tester for vintage RAM chips used in C64, Amiga, Ata
 | Capacity | DIP | Test Time |
 |----------|-----|-----------|
 | 1 K × 4 | 2114 <sup>1)</sup> | 0.4 s |
+| 4 K × 1 | 2147 <sup>1)</sup> <sup>2)</sup> | 0.7 s |
 
-<sup>1)</sup> **WARNING:** 2114 SRAM needs to be inserted 180° rotated, with Pin 10 of the SRAM on the ZIF Pin 1 marking.
+<sup>1)</sup> **WARNING:** 2114 and 2147 SRAMs need to be inserted 180° rotated, with Pin 10 of the SRAM on the ZIF Pin 1 marking.<br/>
+<sup>2)</sup> 4K × 1 static RAM with separate data in and data out (2147, 2147H and pin-compatible types, see the [compatibility reference](compatibility.md)). Supported since firmware 5.2.0.
 
 ---
 
@@ -88,7 +90,7 @@ There is a short YouTube video demonstrating the tester in action. <br/>
 ---
 
 ## How does it test?
-1. Shorts — checks whether any pin is shorted to GND, to VCC (5 V) or to another pin
+1. Shorts — checks whether any pin is shorted to GND or to VCC (5 V); shorts between address lines are reported by the address line test (step 3)
 2. Chip detection — detects whether a chip is present and identifies its type
 3. Address line and decoder faults — March-B sequence applied to the address lines
 4. Stuck cells and crosstalk — bidirectional checkerboards
@@ -114,7 +116,7 @@ The tester combines a March-B sequence with chip-specific stress tests.
 | Address sequence | ✅ Ascending + descending | ✅ Ascending + descending |
 | Crosstalk / coupling | ✅ Bidirectional checkerboards | ✅ Systematic |
 | VCC/GND short detection | ✅ Explicit, before test | ⚠️ Implicit only <sup>1)</sup> |
-| Pin-to-pin short detection | ✅ Explicit, before test | ⚠️ Implicit only <sup>1)</sup> |
+| Pin-to-pin short detection | ⚠️ Address lines explicit, other pins implicit only <sup>4)</sup> | ⚠️ Implicit only <sup>1)</sup> |
 | Access modes | ✅ FPM, Static Column, Nibble Mode | ❌ Direct single-cell access only |
 | CBR refresh | ✅ CAS-before-RAS test <sup>2)</sup> | ❌ Not covered <sup>3)</sup> |
 | Real retention | ✅ 2–16 ms per chip spec | ❌ Not covered <sup>3)</sup> |
@@ -122,7 +124,8 @@ The tester combines a March-B sequence with chip-specific stress tests.
 
 <sup>1)</sup> a short makes the chip fail the march, but the fault is not identified as a short<br>
 <sup>2)</sup> for RAMs with a refresh counter (41256 and newer)<br>
-<sup>3)</sup> unless implemented outside of March-B
+<sup>3)</sup> unless implemented outside of March-B<br>
+<sup>4)</sup> a short between other pins makes the chip fail detection or a test (e.g. `Defect or no RAM!`), but the pins are not named
 
 ### A note on CMOS vs TTL voltage levels
 Vintage DRAM chips were designed for TTL signal levels. The ATmega328P drives CMOS levels at 5 V — logic high is close to V<sub>CC</sub>, which is above what the original systems delivered. This means marginal chips that fail at true TTL thresholds may still pass on this tester (and most other microcontroller-based testers).

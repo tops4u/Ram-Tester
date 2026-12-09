@@ -2,7 +2,7 @@
 **Schneller Open-Source-DIY-Tester für Vintage-DRAM/SRAM** — erkennt den
 Chiptyp automatisch, führt alle Tests durch und liefert in Sekunden ein klares Gut/Schlecht.
 
-[GPL v3] [Firmware 5.1.2] · C64 · Amiga · Atari · ST · Apple II · Spectrum
+[GPL v3] [Firmware 5.2.0] · C64 · Amiga · Atari · ST · Apple II · Spectrum
 
 ## Worum es geht
 Ein schneller Open-Source-RAM-Tester zum Selbstbauen für Vintage-RAM-Chips aus C64, Amiga, Atari und anderen Retro-Computern. Er basiert auf einem ATmega328P mit 16 MHz auf einer eigenen Platine, testet Speicher gründlich in wenigen Sekunden und unterstützt eine breite Palette von Chiptypen, optional mit OLED-Anzeige.
@@ -21,9 +21,9 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für Vintage-RAM-Chips aus 
 ## Warum dieser Tester?
 - **Kein Chip-Wissen nötig** – Pinanzahl per DIP-Schalter einstellen — der Tester erkennt den Chiptyp selbst und führt alle Tests automatisch aus. Keine Algorithmen auswählen, keinen passenden Sockel suchen, keine Menüs, kein Nachschlagen im Datenblatt. Chip nehmen, einstecken, Ergebnis ablesen.
 - **Schnell** – Kompletter Test eines 41256 in unter 8 Sekunden. Ein ganzes Tray voller Chips ist in Minuten durchgetestet.
-- **Gründlich** – Wo andere Tester eine Wahl zwischen Testmodi verlangen, führt dieser alle aus: March-B-Adressdecodertest, Speichermuster, Crosstalk, Retention Time, CAS-before-RAS-Refresh, Fast Page Mode, Static Column Mode, Kurzschlusserkennung (VCC, GND und Pin-zu-Pin).
+- **Gründlich** – Wo andere Tester eine Wahl zwischen Testmodi verlangen, führt dieser alle aus: March-B-Adressdecodertest, Speichermuster, Crosstalk, Retention Time, CAS-before-RAS-Refresh, Fast Page Mode, Static Column Mode, Kurzschlusserkennung (VCC, GND und zwischen Adressleitungen).
 - **Praxisnah** – Kaputt ist kaputt. Das Ergebnis ist ein klares Gut/Schlecht, denn ein DRAM-Chip lässt sich ohnehin nicht reparieren.
-- **Sicher** – Kurzschlussschutz, Strombegrenzung durch rückstellbare Sicherung, Kurzschlusserkennung gegen VCC, GND und zwischen den Pins. Inklusive Selbsttest.
+- **Sicher** – Kurzschlussschutz, Strombegrenzung durch rückstellbare Sicherung, Kurzschlusserkennung gegen VCC, GND und zwischen den Adressleitungen. Inklusive Selbsttest.
 - **Vollständig Open Source** – Hardware, Firmware, Schaltpläne. Keine Blackbox.
 
 ---
@@ -68,8 +68,10 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für Vintage-RAM-Chips aus 
 | Kapazität | DIP | Testdauer |
 |----------|-----|-----------|
 | 1 K × 4 | 2114 <sup>1)</sup> | 0.4 s |
+| 4 K × 1 | 2147 <sup>1)</sup> <sup>2)</sup> | 0.7 s |
 
-<sup>1)</sup> **ACHTUNG:** Das 2114-SRAM muss um 180° gedreht eingesetzt werden, mit Pin 10 des SRAM auf der Pin-1-Markierung des ZIF-Sockels.
+<sup>1)</sup> **ACHTUNG:** 2114- und 2147-SRAMs müssen um 180° gedreht eingesetzt werden, mit Pin 10 des SRAM auf der Pin-1-Markierung des ZIF-Sockels.<br/>
+<sup>2)</sup> Statisches 4K × 1-RAM mit getrenntem Dateneingang und -ausgang (2147, 2147H und pinkompatible Typen, siehe [Kompatibilitätsliste](compatibility.md)). Unterstützt seit Firmware 5.2.0.
 
 ---
 
@@ -88,7 +90,7 @@ Ein kurzes YouTube-Video zeigt den Tester im Einsatz. <br/>
 ---
 
 ## Wie wird getestet?
-1. Kurzschlüsse — prüft, ob ein Pin mit GND, mit VCC (5 V) oder mit einem anderen Pin kurzgeschlossen ist
+1. Kurzschlüsse — prüft, ob ein Pin mit GND oder mit VCC (5 V) kurzgeschlossen ist; Kurzschlüsse zwischen Adressleitungen meldet der Adressleitungstest (Schritt 3)
 2. Chiperkennung — erkennt, ob ein Chip eingesetzt ist, und bestimmt seinen Typ
 3. Adressleitungs- und Decoderfehler — March-B-Sequenz auf die Adressleitungen angewendet
 4. Hängende Zellen und Crosstalk — bidirektionale Schachbrettmuster
@@ -114,7 +116,7 @@ Der Tester kombiniert eine March-B-Sequenz mit chipspezifischen Stresstests.
 | Adressreihenfolge | ✅ Auf- + absteigend | ✅ Auf- + absteigend |
 | Crosstalk / Kopplung | ✅ Bidirektionale Schachbrettmuster | ✅ Systematisch |
 | VCC/GND-Kurzschlusserkennung | ✅ Explizit, vor dem Test | ⚠️ Nur implizit <sup>1)</sup> |
-| Pin-zu-Pin-Kurzschlusserkennung | ✅ Explizit, vor dem Test | ⚠️ Nur implizit <sup>1)</sup> |
+| Pin-zu-Pin-Kurzschlusserkennung | ⚠️ Adressleitungen explizit, andere Pins nur implizit <sup>4)</sup> | ⚠️ Nur implizit <sup>1)</sup> |
 | Zugriffsmodi | ✅ FPM, Static Column, Nibble Mode | ❌ Nur direkter Einzelzellzugriff |
 | CBR-Refresh | ✅ CAS-before-RAS-Test <sup>2)</sup> | ❌ Nicht abgedeckt <sup>3)</sup> |
 | Reale Retention | ✅ 2–16 ms gemäss Chipspezifikation | ❌ Nicht abgedeckt <sup>3)</sup> |
@@ -122,7 +124,8 @@ Der Tester kombiniert eine March-B-Sequenz mit chipspezifischen Stresstests.
 
 <sup>1)</sup> Ein Kurzschluss lässt den Chip im March durchfallen, wird aber nicht als Kurzschluss erkannt<br>
 <sup>2)</sup> Für RAMs mit Refreshzähler (41256 und neuer)<br>
-<sup>3)</sup> Sofern nicht ausserhalb von March-B implementiert
+<sup>3)</sup> Sofern nicht ausserhalb von March-B implementiert<br>
+<sup>4)</sup> Ein Kurzschluss zwischen anderen Pins lässt den Chip bei der Erkennung oder in einem Test durchfallen (z. B. `Defect or no RAM!`), die Pins werden aber nicht benannt
 
 ### Hinweis zu CMOS- vs. TTL-Pegeln
 Vintage-DRAM-Chips wurden für TTL-Signalpegel ausgelegt. Der ATmega328P treibt bei 5 V CMOS-Pegel — logisch High liegt nahe an V<sub>CC</sub> und damit über dem, was die Originalsysteme lieferten. Grenzwertige Chips, die bei echten TTL-Schwellen versagen, können auf diesem Tester (und den meisten anderen mikrocontrollerbasierten Testern) daher trotzdem bestehen.
