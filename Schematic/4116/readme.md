@@ -47,3 +47,7 @@ The onboard LEDs will go off to indicate whether there is a short circuit on the
 However, this still results in more than **1 W of power dissipation**, which will heat up the components significantly.
 
 ---
+
+## -5V LED 
+
+The desigend circuit to indicate if the voltages are correct has little margin. So it may depend on the brand of the BSS84 (Q2) and the voltage divider R11/R11 if the LED is lit or not. If your -5V LED does not lite up similar to the +12V LED try to adapt R12 (82k). In older files this was 88k which worked better for a different brand of Q2. 
