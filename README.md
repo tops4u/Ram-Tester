@@ -1,18 +1,18 @@
 # Ram-Tester
-**Fast, open-source DIY tester for vintage DRAM/SRAM** — auto-detects the
+**Fast, open-source DIY tester for 17 different vintage DRAM/SRAM types** — auto-detects the
 chip type, runs every test, gives a clear good/bad in seconds.
 
-[GPL v3] [Firmware 5.2.0] · C64 · Amiga · Atari · ST · Apple II · Spectrum
+[GPL v3] [Firmware 5.2.0] · C64 · Amiga · Atari 8-bit · Atari ST · Apple II · Spectrum and many more
 
 ## What this project is
-A fast, open-source DIY RAM tester for vintage RAM chips used in C64, Amiga, Atari, and other retro computers. Built around a 16MHz ATmega328P on a custom PCB, it tests memory thoroughly in seconds and supports a wide range of chip types with optional OLED feedback.
+A fast, open-source DIY RAM tester for 17 different types of vintage RAM chips used in C64, Amiga, Atari, and other retro computers. Built around a 16MHz ATmega328P on a custom PCB, it tests memory thoroughly in seconds and supports a wide range of chip types with optional OLED feedback.
 
 <img src="https://raw.githubusercontent.com/tops4u/Ram-Tester/refs/heads/main/Media/IMGP7463 (1).jpeg" width="400px" align="center"/><br/>
 
 **As featured on:**
 
 - [***Jan Beta***](https://www.youtube.com/watch?v=iQYF2-FwuoI) (Aug 2026): "The best Arduino Tester (so far)"
-- [***Adrians Digital Basement II***](https://youtu.be/9QQ8ZqHPRVQ?&t=2573) (May 2026): "This is freaking awesome"
+- [***Adrian's Digital Basement II***](https://youtu.be/9QQ8ZqHPRVQ?&t=2573) (May 2026): "This is freaking awesome"
 - [***Hackaday***](https://hackaday.com/2025/12/08/cheap-and-aggressive-dram-chip-tester/) (Dec 2025): "Cheap and Aggressive DRAM Chip Tester"
 - [***Elektor Magazine***](https://www.elektormagazine.com/news/open-source-diy-ram-tester) (Dec 2025): "Ram-Tester Is an Open-Source DIY Solution for Retro Computer RAM"
 
