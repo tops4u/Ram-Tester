@@ -1,11 +1,11 @@
 # Ram-Tester
-**Fast, open-source DIY tester for 17 different vintage DRAM/SRAM types** — auto-detects the
+**Fast, open-source DIY tester for 18 different vintage DRAM/SRAM types** — auto-detects the
 chip type, runs every test, gives a clear good/bad in seconds.
 
 [GPL v3] [Firmware 5.2.0] · C64 · Amiga · Atari 8-bit · Atari ST · Apple II · Spectrum and many more
 
 ## What this project is
-A fast, open-source DIY RAM tester for 17 different types of vintage RAM chips used in C64, Amiga, Atari, and other retro computers. Built around a 16MHz ATmega328P on a custom PCB, it tests memory thoroughly in seconds and supports a wide range of chip types with optional OLED feedback.
+A fast, open-source DIY RAM tester for 18 different types of vintage RAM chips used in C64, Amiga, Atari, and other retro computers. Built around a 16MHz ATmega328P on a custom PCB, it tests memory thoroughly in seconds and supports a wide range of chip types with optional OLED feedback.
 
 <img src="https://raw.githubusercontent.com/tops4u/Ram-Tester/refs/heads/main/Media/IMGP7463 (1).jpeg" width="400px" align="center"/><br/>
 
@@ -67,11 +67,13 @@ A fast, open-source DIY RAM tester for 17 different types of vintage RAM chips u
 
 | Capacity | DIP | Test Time |
 |----------|-----|-----------|
+| 256 × 1 | 82S16, 82S17 <sup>1)</sup> <sup>3)</sup> | 0.3 s |
 | 1 K × 4 | 2114 <sup>1)</sup> | 0.4 s |
 | 4 K × 1 | 2147 <sup>1)</sup> <sup>2)</sup> | 0.7 s |
 
-<sup>1)</sup> **WARNING:** 2114 and 2147 SRAMs need to be inserted 180° rotated, with Pin 10 of the SRAM on the ZIF Pin 1 marking.<br/>
-<sup>2)</sup> 4K × 1 static RAM with separate data in and data out (2147, 2147H and pin-compatible types, see the [compatibility reference](compatibility.md)). Supported since firmware 5.2.0.
+<sup>1)</sup> **WARNING:** SRAMs need to be inserted 180° rotated: 2114 and 2147 with pin 10, 82S16 and 82S17 with pin 9 of the SRAM on the ZIF Pin 1 marking.<br/>
+<sup>2)</sup> 4K × 1 static RAM with separate data in and data out (2147, 2147H and pin-compatible types, see the [compatibility reference](compatibility.md)). Supported since firmware 5.2.0.<br/>
+<sup>3)</sup> 256 × 1 bipolar (TTL) static RAM, DIP switches on 16-pin. 82S16 = three-state output, 82S17 = open collector, told apart automatically (82S16, 74S200, 3106 and pin-compatible types, see the [compatibility reference](compatibility.md)). Supported since firmware 5.2.0.
 
 ---
 
@@ -130,6 +132,7 @@ The tester combines a March-B sequence with chip-specific stress tests.
 ### A note on CMOS vs TTL voltage levels
 Vintage DRAM chips were designed for TTL signal levels. The ATmega328P drives CMOS levels at 5 V — logic high is close to V<sub>CC</sub>, which is above what the original systems delivered. This means marginal chips that fail at true TTL thresholds may still pass on this tester (and most other microcontroller-based testers).
 Some designs use 3.3 V controllers with 5 V-tolerant I/O to get closer to TTL levels, but the ATmega328P does not support this operating mode. In practice, virtually no consumer DRAM tester on the market operates at true TTL levels — this is a fundamental limitation of the approach, not specific to this project. For definitive TTL-level testing, dedicated vintage test equipment (e.g. Advantest, Agilent) operating at calibrated thresholds would be needed.
+The 82S16/82S17 are the one true TTL (bipolar) family the tester supports. Their output high level is only guaranteed at 2.6 V, below the ATmega's 3.0 V input threshold, so the tester precharges the data line before every read; on an N82S16F the output reached 3.5 V within about 30 ns.
 
 ### Experimental: Retention Time Measurement firmware
 An alternative, experimental firmware measures how long the chip actually keeps its data without refresh, determined by its weakest cell, instead of giving a pass/fail result. It is currently available for 4164, 4464 and 44256/514256. Flashing it temporarily replaces the regular tester firmware. See [Software](Software) for details.
