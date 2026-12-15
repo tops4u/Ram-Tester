@@ -1,11 +1,11 @@
 # Ram-Tester
-**Schneller Open-Source-DIY-Tester für 17 unterschiedliche Vintage-DRAM/SRAM** — erkennt den
+**Schneller Open-Source-DIY-Tester für 18 unterschiedliche Vintage-DRAM/SRAM** — erkennt den
 Chiptyp automatisch, führt alle Tests durch und liefert in Sekunden ein klares Gut/Schlecht.
 
 [GPL v3] [Firmware 5.2.0] · C64 · Amiga · Atari 8-bit · Atari ST · Apple II · Spectrum viele andere 
 
 ## Worum es geht
-Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 17 unterschiedliche Vintage-RAM-Chips aus C64, Amiga, Atari und anderen Retro-Computern. Er basiert auf einem ATmega328P mit 16 MHz auf einer eigenen Platine, testet Speicher gründlich in wenigen Sekunden und unterstützt eine breite Palette von Chiptypen, optional mit OLED-Anzeige.
+Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 18 unterschiedliche Vintage-RAM-Chips aus C64, Amiga, Atari und anderen Retro-Computern. Er basiert auf einem ATmega328P mit 16 MHz auf einer eigenen Platine, testet Speicher gründlich in wenigen Sekunden und unterstützt eine breite Palette von Chiptypen, optional mit OLED-Anzeige.
 
 <img src="https://raw.githubusercontent.com/tops4u/Ram-Tester/refs/heads/main/Media/IMGP7463 (1).jpeg" width="400px" align="center"/><br/>
 
@@ -65,13 +65,15 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 17 unterschiedliche Vi
 
 ## Unterstützte SRAM-Typen (Geschwindigkeit mit aktueller Firmware)
 
-| Kapazität | DIP | Testdauer |
+|| Kapazität | DIP | Testdauer |
 |----------|-----|-----------|
+| 256 × 1 | 82S16, 82S17 <sup>1)</sup> <sup>3)</sup> | 0.3 s |
 | 1 K × 4 | 2114 <sup>1)</sup> | 0.4 s |
 | 4 K × 1 | 2147 <sup>1)</sup> <sup>2)</sup> | 0.7 s |
 
-<sup>1)</sup> **ACHTUNG:** 2114- und 2147-SRAMs müssen um 180° gedreht eingesetzt werden, mit Pin 10 des SRAM auf der Pin-1-Markierung des ZIF-Sockels.<br/>
-<sup>2)</sup> Statisches 4K × 1-RAM mit getrenntem Dateneingang und -ausgang (2147, 2147H und pinkompatible Typen, siehe [Kompatibilitätsliste](compatibility.md)). Unterstützt seit Firmware 5.2.0.
+<sup>1)</sup> **ACHTUNG:** SRAMs müssen um 180° gedreht eingesetzt werden: 2114 und 2147 mit Pin 10, 82S16 und 82S17 mit Pin 9 des SRAM auf der Pin-1-Markierung des ZIF-Sockels.<br/>
+<sup>2)</sup> Statisches 4K × 1-RAM mit getrenntem Dateneingang und -ausgang (2147, 2147H und pinkompatible Typen, siehe [Kompatibilitätsliste](compatibility.md)). Unterstützt seit Firmware 5.2.0.<br/>
+<sup>3)</sup> Bipolares statisches 256 × 1-RAM (TTL), DIP-Schalter auf 16-Pin. 82S16 = Three-State-Ausgang, 82S17 = Open Collector, wird automatisch unterschieden (82S16, 74S200, 3106 und pinkompatible Typen, siehe [Kompatibilitätsliste](compatibility.md)). Unterstützt seit Firmware 5.2.0.
 
 ---
 
