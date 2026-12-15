@@ -39,7 +39,7 @@ Note: The "16K×1 (4816, 5V)" row contains CMOS 4116-class devices and 5V-only r
 
 ## Static RAM (SRAM)
 
-Unlike every other chip in this reference the **2114** and the **2147** are **static RAM** (no refresh). On the tester both must be inserted **rotated 180°** — their Vcc/GND are swapped versus DRAM (see the manual). Both are verified with a March C- algorithm. The 2114 is also graded into an indicative speed class shown as **-20 / -30 / -45** (≈ 200 / 300 / 450 ns; a room-temperature indication, not a guaranteed bin); the 2147 gets no speed class.
+Unlike every other chip in this reference the **2114**, the **2147** and the **82S16/82S17** are **static RAM** (no refresh). On the tester all of them must be inserted **rotated 180°** — their Vcc/GND are swapped versus DRAM (see the manual). All are verified with a March C- algorithm. The 2114 is also graded into an indicative speed class shown as **-20 / -30 / -45** (≈ 200 / 300 / 450 ns; a room-temperature indication, not a guaranteed bin); the 2147 and the 82S16/82S17 get no speed class.
 
 The 2114 (1024 × 4, 18-pin, common I/O) was one of the most heavily second-sourced SRAMs ever made — essentially any device carrying a "2114" number in the standard 18-pin pinout works.
 
@@ -71,15 +71,37 @@ The 2114 (1024 × 4, 18-pin, common I/O) was one of the most heavily second-sour
 - **Speed grades** (access time): 2114 (450 ns), 2114-3 (≈ 300 ns), 2114-2 (≈ 200 ns) and faster "-1" parts. The tester reports the measured class as **-20 / -30 / -45**.
 - **Low-power "L" types** (2114L, 2114L-2/-3, MCM21L14, µPD2114L): identical pinout, lower standby current — fully supported.
 
-### CMOS pin-compatible 1K×4 statics
+### 82S16 / 82S17 (256×1 bipolar TTL, separate data in / data out) — supported since firmware 5.2.0
 
-18-pin CMOS 1K×4 SRAMs with the 2114 pinout generally test fine too:
+The 82S16 and 82S17 (256 × 1, 16-pin) are bipolar static RAMs with TTL inputs, a separate data input, an inverted data output (/DOUT) and three active-low chip enables. The 82S16 has a three-state output, the 82S17 an open-collector output. The tester tells them apart and shows `82S16 256x1` (LED 1 green + 7 orange) or `82S17 256x1-OC` (LED 1 green + 8 orange). Set the DIP switches to **16-pin** and insert the chip **rotated 180°**: pin 9 on the ZIF pin 1 marking, the chip all the way at the top. Pinout: Vcc pin 16, GND pin 8, /DOUT pin 6, /WE pin 12, DIN pin 13, /CE1–/CE3 pins 3–5, A0–A7 pins 2, 1, 15, 14, 7, 9, 10, 11.
 
-| Part | Manufacturer |
-|------|--------------|
-| TC5514 | Toshiba |
-| HM6514 | Hitachi |
-| IM6514 | Intersil / Harris |
+The tester first checks each chip enable on its own (it must switch the output off and block a write), then runs March C- with both data backgrounds. It measures the output polarity itself, so a pin-compatible part with a non-inverted output tests as well. There is no speed class: access times of about 50 ns are shorter than the tester can resolve. An 82S16 whose output can no longer drive high is identified as an 82S17 and passes — a part printed 82S16 that shows up as 82S17 has a faulty output stage.
+
+| Manufacturer | Three-state (82S16 type) | Open collector (82S17 type) | Notes |
+|--------------|--------------------------|-----------------------------|-------|
+| Signetics | 82S16 | 82S17 | Originator. **N82S16F verified on the tester**; 82S17 not yet tested |
+| Texas Instruments, National | 74S200 | – | not yet tested on the tester |
+| Intel | 3106 | 3107 | not yet tested on the tester |
+| AMD | 2700 | 2701 | not yet tested on the tester |
+| MMI | 6531 | 6530 | not yet tested on the tester |
+| Intersil | 5523A | 5533A | not yet tested on the tester |
+| Motorola | – | – | 4256 listed, output type not stated; not yet tested on the tester |
+
+### Pin-compatible 1K×4 statics (2148, 2149 and CMOS types)
+
+The faster 2148 and 2149 and the 18-pin CMOS 1K×4 SRAMs share the 2114 pinout and are tested exactly like a 2114. The display shows `2114 1Kx4`; fast parts get the fastest class **-20**, which only means "faster than about 200 ns".
+
+| Part | Manufacturer | Technology | Notes |
+|------|--------------|------------|-------|
+| 2148, 2148H | Intel and second sources | NMOS (HMOS) | Much faster 2114 successor; powers down automatically while /CS is high. Not yet tested on the tester |
+| 2149, 2149H | Intel | NMOS (HMOS) | Like the 2148, but with a fast chip select instead of the power-down. Not yet tested on the tester |
+| TC5514 | Toshiba | CMOS | |
+| HM6514 | Hitachi | CMOS | |
+| IM6514 | Intersil / Harris | CMOS | |
+
+The CMOS successors in the cross-reference above (Cypress CY7C148/CY7C149, UMC UM6114, Performance P4C148/P4C149) belong to the same family.
+
+> **One pinout, one type.** Some testers list the 2114, 2148 and 2149 as three supported chips. They share one pinout and one test, so this list counts them as one type, the 2114. The same holds for the 2147 and its CMOS versions, and for the 82S16 and its second sources.
 
 > ⚠ **Different pinout — do NOT test as a 2114:** TI **TMS4045 / TMS4047** and similar 1K×4 statics with *separate* data-in / data-out pins are not 2114-compatible.
 
