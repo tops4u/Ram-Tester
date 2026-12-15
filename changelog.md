@@ -1,5 +1,8 @@
 # Changelog
 
+### 5.2.0 (2026-12-15)
+* New: **N82S16**/**17** is also available in 5.2.0 Firmware. There is no internal change to the Firmware released on 2026-12-09! The logic was implemented, just the physical RAM IC was missing to verify the function. So this comes as an early XMas present for 5.2.0 ;-) This Changelog entry is just the confirmation that it actually works.
+
 ### 5.2.0 (2026-12-09)
 * New: **2147** 4K × 1 static RAM support (2147, 2147H and pin-compatible types). **WARNING:** like the 2114 it must be inserted rotated by 180°. Display "2147 4Kx1", LED 2 green + 5 orange. No speed class: the 2147 is faster than the tester can resolve.
 * Fixed: 
