@@ -71,22 +71,6 @@ The 2114 (1024 × 4, 18-pin, common I/O) was one of the most heavily second-sour
 - **Speed grades** (access time): 2114 (450 ns), 2114-3 (≈ 300 ns), 2114-2 (≈ 200 ns) and faster "-1" parts. The tester reports the measured class as **-20 / -30 / -45**.
 - **Low-power "L" types** (2114L, 2114L-2/-3, MCM21L14, µPD2114L): identical pinout, lower standby current — fully supported.
 
-### 82S16 / 82S17 (256×1 bipolar TTL, separate data in / data out) — supported since firmware 5.2.0
-
-The 82S16 and 82S17 (256 × 1, 16-pin) are bipolar static RAMs with TTL inputs, a separate data input, an inverted data output (/DOUT) and three active-low chip enables. The 82S16 has a three-state output, the 82S17 an open-collector output. The tester tells them apart and shows `82S16 256x1` (LED 1 green + 7 orange) or `82S17 256x1-OC` (LED 1 green + 8 orange). Set the DIP switches to **16-pin** and insert the chip **rotated 180°**: pin 9 on the ZIF pin 1 marking, the chip all the way at the top. Pinout: Vcc pin 16, GND pin 8, /DOUT pin 6, /WE pin 12, DIN pin 13, /CE1–/CE3 pins 3–5, A0–A7 pins 2, 1, 15, 14, 7, 9, 10, 11.
-
-The tester first checks each chip enable on its own (it must switch the output off and block a write), then runs March C- with both data backgrounds. It measures the output polarity itself, so a pin-compatible part with a non-inverted output tests as well. There is no speed class: access times of about 50 ns are shorter than the tester can resolve. An 82S16 whose output can no longer drive high is identified as an 82S17 and passes — a part printed 82S16 that shows up as 82S17 has a faulty output stage.
-
-| Manufacturer | Three-state (82S16 type) | Open collector (82S17 type) | Notes |
-|--------------|--------------------------|-----------------------------|-------|
-| Signetics | 82S16 | 82S17 | Originator. **N82S16F verified on the tester**; 82S17 not yet tested |
-| Texas Instruments, National | 74S200 | – | not yet tested on the tester |
-| Intel | 3106 | 3107 | not yet tested on the tester |
-| AMD | 2700 | 2701 | not yet tested on the tester |
-| MMI | 6531 | 6530 | not yet tested on the tester |
-| Intersil | 5523A | 5533A | not yet tested on the tester |
-| Motorola | – | – | 4256 listed, output type not stated; not yet tested on the tester |
-
 ### Pin-compatible 1K×4 statics (2148, 2149 and CMOS types)
 
 The faster 2148 and 2149 and the 18-pin CMOS 1K×4 SRAMs share the 2114 pinout and are tested exactly like a 2114. The display shows `2114 1Kx4`; fast parts get the fastest class **-20**, which only means "faster than about 200 ns".
@@ -118,17 +102,6 @@ The CMOS successors in the cross-reference above (Cypress CY7C148/CY7C149, UMC U
 | S-100 / Z80 / 6502 trainers & SRAM boards | main or scratch RAM | widespread |
 | Disk-drive controllers, printer buffers, drum machines | buffer / scratch RAM | many early-1980s designs |
 
-### 2147 (4K×1, separate data in / data out) — supported since firmware 5.2.0
-
-The 2147 (4096 × 1, 18-pin) is a fast static RAM with separate data input and output, in grades of roughly 35 to 85 ns. The tester checks its function, not its speed: these access times are shorter than it can resolve. Pinout: Vcc pin 18, GND pin 9, Dout pin 7, /WE pin 8, /CE pin 10, Din pin 11.
-
-| Manufacturer | Part number(s) | Notes |
-|--------------|----------------|-------|
-| Intel | 2147, 2147H | Originator; "H" = faster version. **2147 verified on the tester** |
-| Hitachi | HM6147 | CMOS, pin-compatible — not yet tested on the tester |
-| Performance Semiconductor | P4C147 | CMOS, pin-compatible — not yet tested on the tester |
-| Cypress | CY7C147 | CMOS, pin-compatible — not yet tested on the tester |
-
 ### Systems using the 2147
 
 | System / Board | Notes |
@@ -137,6 +110,35 @@ The 2147 (4096 × 1, 18-pin) is a fast static RAM with separate data input and o
 | Nichibutsu arcade (Crazy Climber) | |
 | S-100 memory cards | |
 | Cache memories of early-1980s computers and controllers | fast static RAM |
+
+### 82S16 / 82S17 (256×1 bipolar TTL, separate data in / data out) — supported since firmware 5.2.0
+
+The 82S16 and 82S17 (256 × 1, 16-pin) are bipolar static RAMs with TTL inputs, a separate data input, an inverted data output (/DOUT) and three active-low chip enables. The 82S16 has a three-state output, the 82S17 an open-collector output. The tester tells them apart and shows `82S16 256x1` (LED 1 green + 7 orange) or `82S17 256x1-OC` (LED 1 green + 8 orange). Set the DIP switches to **16-pin** and insert the chip **rotated 180°**: pin 9 on the ZIF pin 1 marking, the chip all the way at the top. Pinout: Vcc pin 16, GND pin 8, /DOUT pin 6, /WE pin 12, DIN pin 13, /CE1–/CE3 pins 3–5, A0–A7 pins 2, 1, 15, 14, 7, 9, 10, 11.
+
+The tester first checks each chip enable on its own (it must switch the output off and block a write), then runs March C- with both data backgrounds. It measures the output polarity itself, so a pin-compatible part with a non-inverted output tests as well. There is no speed class: access times of about 50 ns are shorter than the tester can resolve. An 82S16 whose output can no longer drive high is identified as an 82S17 and passes — a part printed 82S16 that shows up as 82S17 has a faulty output stage.
+
+| Manufacturer | Three-state (82S16 type) | Open collector (82S17 type) | Notes |
+|--------------|--------------------------|-----------------------------|-------|
+| Signetics | 82S16 | 82S17 | Originator. **N82S16F verified on the tester**; 82S17 not yet tested |
+| Texas Instruments, National | 74S200 | – | not yet tested on the tester |
+| Intel | 3106 | 3107 | not yet tested on the tester |
+| AMD | 2700, 27LS00 | 2701, 27LS01 | 27LS = low-power, somewhat slower; not yet tested on the tester |
+| MMI | 6531 | 6530 | not yet tested on the tester |
+| Intersil | 5523A | 5533A | not yet tested on the tester |
+| Motorola | – | – | 4256 listed, output type not stated; not yet tested on the tester |
+
+Equivalents as listed in the Signetics cross-reference (May 1982), not checked against each maker's own datasheet. Repair forums also name the Fairchild 93421 (three-state) and 93411 (open collector) as substitutes found on original boards; their pinout has not been checked here. Other 256×1 bipolar RAMs such as the 74S201 or 74S301 are not in the cross-reference either — compare with the datasheet before testing one.
+
+### Systems using the 82S16 / 82S17
+
+| System / Board | Use | Notes |
+|----------------|-----|-------|
+| Atari Breakout (1976) | brick memory (position L3) | Schematic calls for an 82S16; boards also seen with an MMI 6531, or with an 82S17 plus pull-up resistor |
+| Atari Night Driver (1976) | RAM on the game board | Next to 82S25 bipolar RAMs; both are a common failure on this board |
+| Namco Galaxian | RAM on the game board | Calls for an AMD 27LS00 (82S16 type); Fairchild 93421 also found fitted |
+| Valadon Bagman | RAM on the game board | A 93411 (open collector) fitted instead reportedly gave wrong colours |
+
+On boards that call for the three-state 82S16, an open-collector 82S17 only works with a pull-up resistor on the output. The tester tells the two apart (`82S16 256x1` / `82S17 256x1-OC`), so check the display before fitting a part.
 
 No warranty that this listing is complete or 100% correct — always verify with the individual datasheet (pinout and supply especially).
 
