@@ -12,7 +12,10 @@
 // - 4416 (16Kx4, 256 rows x 64 cols, 4ms refresh)
 // - 4464 (64Kx4, 256 rows x 256 cols, 4ms refresh)
 // - 411000 (1Mx1, 1024 rows x 1024 cols, 8ms refresh, alternative pinout)
+// - 414000 (4Mx1, 2048 rows x 2048 cols, 16ms refresh; 5.3.0, the 411000 pinout with A10
+//   on chip pin 4 = PB1, where the 1Mx1 has TF)
 // - 2114 (1Kx4 SRAM)
+// - 2147 (4Kx1 SRAM, separate Din/Dout)
 //=======================================================================================
 
 #include "18Pin.h"
@@ -24,7 +27,7 @@
 // Port-to-DIP-Pin mappings for standard 18-pin DRAMs
 const uint8_t CPU_18PORTB[] = { 15, 4, 14, 3, 13, EOL, EOL, EOL };
 // PB4 = socket pin 13 (owner-confirmed): the same physical pin as 20-pin 15 and
-// 16-pin 11. It carries A1 on the 4416/4464 and A9 on the 411000 (see the pinout
+// 16-pin 11. It carries A1 on the 4416/4464 and A7 on the 411000 (see the pinout
 // blocks below), and both address-short masks already drive it (0x14 / 0x15) — but
 // the entry read EOL, so the GND check and the VCC probe skipped socket pin 13
 // entirely. A short to ground there only surfaced later as an address-line fault.
@@ -52,23 +55,33 @@ const uint8_t CAS_18PIN_ALT = A2;
 // 18-PIN ALTERNATIVE LOOKUP TABLE GENERATION
 //=======================================================================================
 
-// Macro for PORT B (Starting from A7)
+// Macro for PORT B (Starting from A7). 5.3.0: A10 (414000) is on PB1, chip pin 4, and is
+// driven INVERTED, PB1 = !A10. Every address of a 1Mx1 (A10 = 0) therefore drives PB1
+// HIGH: on the 411000 that pin is TF (test function) and must stay high -- the SOJ adapter
+// ties it to Vcc, its ZIP jumper JP1 hands it to PB1. On the 414000 the inversion only
+// mirrors the array along A10, which no test here can tell from the plain order.
 #define CALC_PORTB(a) \
-  ((((a)&0x080) >> 3) | (((a)&0x100) >> 6) | (((a)&0x200) >> 9))
+  ((((a)&0x080) >> 3) | (((a)&0x100) >> 6) | (((a)&0x200) >> 9) | (((a)&0x400) ? 0 : 0x02))
 
 // PORTD low bits (A1-A6) are computed arithmetically in setAddr_18Pin_Alt
 // (formerly a 128-byte PROGMEM LUT). The mapping is just two shifts:
 //   A1-A3 (bits 1-3) >> 1  +  A4-A6 (bits 4-6) << 1  ==  (a&0x0E)>>1 | (a&0x70)<<1
 
-// 2. Tabelle für die oberen Bits (PORTB). Größe: 8 Bytes.
-// Deckt die High-Bits für 0, 128, 256 ... 896 ab.
-const uint8_t lut_18Pin_High[8] PROGMEM = {
+// Table for the upper bits (PORTB), indexed by a >> 7: A7-A9 and the inverted A10.
+// 16 bytes (5.3.0, was 8): 0, 128, 256 ... 1920.
+const uint8_t lut_18Pin_High[16] PROGMEM = {
   CALC_PORTB(0), CALC_PORTB(128), CALC_PORTB(256), CALC_PORTB(384),
-  CALC_PORTB(512), CALC_PORTB(640), CALC_PORTB(768), CALC_PORTB(896)
+  CALC_PORTB(512), CALC_PORTB(640), CALC_PORTB(768), CALC_PORTB(896),
+  CALC_PORTB(1024), CALC_PORTB(1152), CALC_PORTB(1280), CALC_PORTB(1408),
+  CALC_PORTB(1536), CALC_PORTB(1664), CALC_PORTB(1792), CALC_PORTB(1920)
 };
 
-// PORTB address parts for fast iteration: maps index 0-7 → PB0(A9), PB2(A8), PB4(A7)
-static const uint8_t pb_addr_18Alt[8] PROGMEM = {
+// PORTB address parts for the port-ordered columns of pass_18Alt: index 0-7 -> PB0 (A9),
+// PB2 (A8), PB4 (A7) with A10 = 0 (PB1 high), 8-15 the same with A10 = 1 (PB1 low, 414000
+// only). Every PORTB write of the alt paths keeps PORTB & 0b11101000 (PB3 RAS, PB5, PB6,
+// PB7) and takes PB0-PB2 and PB4 from these tables.
+static const uint8_t pb_addr_18Alt[16] PROGMEM = {
+  0x02, 0x03, 0x06, 0x07, 0x12, 0x13, 0x16, 0x17,
   0x00, 0x01, 0x04, 0x05, 0x10, 0x11, 0x14, 0x15
 };
 
@@ -84,7 +97,7 @@ static inline __attribute__((always_inline)) void setAddr18Alt_inl(uint16_t a) {
   else CBI(PORTC, 4);
   // PORTD low bits: A1-A3 (bits 1-3) >>1, A4-A6 (bits 4-6) <<1 (was a 128-byte LUT)
   PORTD = (PORTD & 0b00011000) | ((a & 0x0E) >> 1) | ((a & 0x70) << 1);
-  PORTB = (PORTB & 0b11101010) | pgm_read_byte(&lut_18Pin_High[a >> 7]);
+  PORTB = (PORTB & 0b11101000) | pgm_read_byte(&lut_18Pin_High[a >> 7]);
 }
 void setAddr_18Pin_Alt(uint16_t a) { setAddr18Alt_inl(a); }  // callable wrapper (cold sites)
 
@@ -192,10 +205,10 @@ static void drive_data_2114(uint8_t d) {
 /**
  * Write one 4-bit nibble to a 2114 SRAM cell
  *
- * Drives the address bus, switches the data bus to outputs, asserts _CS LOW
- * and pulses _WE LOW for WR_PULSE_NOPS cycles (6 = 375 ns @ 16 MHz), which
- * covers the slow 2114's tWP of 200 ns with ~1.9x margin. _CS and _WE return
- * HIGH at end.
+ * Drives the address bus, switches the data bus to outputs, pulls _WE LOW and
+ * then pulses _CS LOW for WR_PULSE_NOPS cycles (6 = 375 ns @ 16 MHz, 500 ns
+ * overlap measured), which covers the slow 2114's tWP of 200 ns with margin.
+ * _CS and _WE return HIGH at end (_CS first).
  *
  * @param a 10-bit cell address
  * @param d 4-bit data nibble to write
@@ -206,12 +219,16 @@ void sram2114_write(uint16_t a, uint8_t d) {
   DDRB |= IO_MASK_B;
   DDRC |= IO_MASK_C;
   drive_data_2114(d);
-  // Assert _CS, pulse _WE for >= tWP (see WR_PULSE_NOPS)
-  PORTC &= ~CS_2114;  // _CS low
-  PORTC &= ~WE_2114;  // _WE low
+  // CS-controlled write (5.2.0): _WE low BEFORE _CS, _CS high BEFORE _WE. The other order
+  // (_CS first) left the chip ~125 ns in a READ at both ends of every write (_CS low, _WE
+  // high), driving its outputs against the data we already drive -- at the start the OLD
+  // cell content (LA, 09.12.2026). With _CS inside the _WE pulse the chip never sees _CS
+  // low with _WE high here. Same pulse: the write window (overlap) stays 8 cycles = 500 ns.
+  PORTC &= ~WE_2114;  // _WE low (chip still deselected)
+  PORTC &= ~CS_2114;  // _CS low: write starts
   __builtin_avr_delay_cycles(WR_PULSE_NOPS);
+  PORTC |= CS_2114;  // _CS high: write ends
   PORTC |= WE_2114;  // _WE high
-  PORTC |= CS_2114;  // _CS high
 }
 
 /**
@@ -251,6 +268,85 @@ uint8_t sram2114_read(uint16_t a) {
 }
 
 //=======================================================================================
+// 2147 Basic Functions (5.2.0)
+//=======================================================================================
+
+// The 2147 (4Kx1 static RAM with separate Din/Dout: 2147, 2147H, 6147, P4C147, CY7C147)
+// has the 2114's power pins -- GND on 9, Vcc on 18 -- and goes into the socket rotated
+// the same way. Mapping through ((p+8) % 18) + 1:
+//   A0=PD5  A1=PD6  A2=PD7  A3=PB4  A4=PB2  A5=PB0
+//   A6=PB3  A7=PB1  A8=PC4  A9=PD0  A10=PD1 A11=PD2
+//   Dout=PC2  _WE=PC3  _CE=PC0  Din=PC1
+// _CE and _WE sit on the 2114's _WE and _CS lines (roles swapped), Dout on the line that
+// is CAS for the 4416/4464 and the 411000.
+//
+// Address order: drive_addr_2147 puts address bit n on the n-th address port bit (PB0-PB4,
+// PC4, PD0-PD2, PD5-PD7), so the chip sees its A0-A11 in a permuted order. A march needs
+// only SOME fixed address order and its exact reverse, so this costs no coverage and
+// saves the bit scatter the 2114 driver does.
+//
+// Timing: the 2147 is a 35-85 ns part, far inside the 2114's slow strobes, which it
+// reuses (WR_PULSE_NOPS for _WE, RD_SETTLE_NOPS from _CE to the sample). There is no
+// speed grade: at 62.5 ns per cycle the tester cannot tell the 2147 grades apart.
+#define ADDR47_B 0x1F  // PB0-PB4 = A5 A7 A4 A6 A3
+#define ADDR47_C 0x10  // PC4     = A8
+#define ADDR47_D 0xE7  // PD0-PD2 = A9-A11, PD5-PD7 = A0-A2
+#define CE_2147 (1 << PC0)
+#define DIN_2147 (1 << PC1)
+#define DOUT_2147 (1 << PC2)
+#define WE_2147 (1 << PC3)
+// Presence-probe address: PB3 and PC4 high. Those are RAS of the 411000 and of the
+// 4416/4464, so a DRAM in the socket sees no RAS edge while the 2147 is probed.
+#define PROBE_2147 0x028
+
+/**
+ * Port setup for the 2147: _CE and _WE high (deselected) BEFORE they become outputs,
+ * Dout (PC2) an input with pull-up, so an empty socket or a non-2147 reads 1.
+ */
+static void sram2147_init(void) {
+  PORTC |= CE_2147 | WE_2147 | DOUT_2147;
+  DDRC = (DDRC & ~DOUT_2147) | ADDR47_C | CE_2147 | DIN_2147 | WE_2147;
+  DDRB |= ADDR47_B;
+  DDRD |= ADDR47_D;
+}
+
+static void drive_addr_2147(uint16_t a) {
+  PORTB = (PORTB & ~ADDR47_B) | (a & 0x1F);                            // bits 0-4
+  PORTC = (PORTC & ~ADDR47_C) | ((a >> 1) & 0x10);                     // bit 5
+  PORTD = (PORTD & ~ADDR47_D) | ((a >> 6) & 0x07) | ((a >> 4) & 0xE0);  // bits 6-8, 9-11
+}
+
+/**
+ * Write one bit. _CE falls before _WE and rises after it, so the pair never shows _CE high
+ * with _WE low: on a 2114 those two lines are _WE and _CS, and that state would be a 2114
+ * READ driving its IO pins against our address outputs. The presence probe runs before
+ * the 2114 one, so a 2114 does see these writes (as harmless writes of its own).
+ */
+static void __attribute__((noinline)) sram2147_write(uint16_t a, uint8_t d) {
+  drive_addr_2147(a);
+  if (d & 1) PORTC |= DIN_2147;
+  else PORTC &= ~DIN_2147;
+  PORTC &= ~CE_2147;
+  PORTC &= ~WE_2147;
+  __builtin_avr_delay_cycles(WR_PULSE_NOPS);
+  PORTC |= WE_2147;
+  PORTC |= CE_2147;
+}
+
+/**
+ * Read one bit: address first, then _CE low for RD_SETTLE_NOPS (250 ns >= tACS), sample
+ * Dout, _CE high. _WE stays high, so on a 2114 this is _WE low with _CS high: deselected.
+ */
+static uint8_t __attribute__((noinline)) sram2147_read(uint16_t a) {
+  drive_addr_2147(a);
+  PORTC &= ~CE_2147;
+  __builtin_avr_delay_cycles(RD_SETTLE_NOPS);
+  uint8_t pc = PINC;
+  PORTC |= CE_2147;
+  return (pc >> 2) & 0x01;  // Dout = PC2
+}
+
+//=======================================================================================
 // MAIN TEST FUNCTION
 //=======================================================================================
 
@@ -260,6 +356,16 @@ static inline void casBeforeRasRefresh_18Pin_Alt();  // CBR (defined below; used
 static void pass_18Alt(uint8_t patNr, bool runCBR);  // 411000 pass 0-1; runCBR = 60s CBR test
 static void pass_18Pin(uint8_t patNr, bool runCBR);  // 4464 pass 0-1; runCBR = 60s CBR test
 static void pass_4416_LAG(uint8_t patNr);            // 4416 pass 0-1 (LAG-2, no CBR)
+#define RD18 0xFF                                     // cell18: read instead of write
+// 5.3.0: PORTB column steps of the alt pinout (A7-A9, A10) = columns / 128 = rows / 128:
+// 8 on the 411000, 16 on the 414000 (set by senseA10_18Alt). pass_18Alt,
+// randomPasses_18Alt and the address test take their bounds from here; read from memory,
+// they leave pass_18Alt's registers alone (as locals they forced stack spills, +100 B).
+static uint8_t altPB = 8;
+static uint8_t cell18(uint8_t row, uint8_t col, uint8_t data);  // one 4416/4464 cell access
+static void test_2147(void);                                    // 2147 test sequence (noinline)
+static void randomPasses_18Alt(void);  // 411000/414000 patterns 4-5 (5.3.0, out of line)
+static void senseA10_18Alt(void);      // 411000 -> 414000 if A10 on PB1 decodes (5.3.0)
 
 /**
  * Main test function for 18-pin DRAMs (4416, 4464, and KM41C1000 alternative types)
@@ -274,8 +380,14 @@ void test_18Pin() {
   DDRD = 0b11100111;
 
   type = -1;
-  // First try standard 18-Pin (with OE test)
-  if (ram_present_18Pin()) {
+  // 2147 first (5.2.0). Its probe leaves every other 18-pin type quiet: CAS (the 2147's
+  // Dout line) only ever carries the pull-up and RAS stays high, so a DRAM sees no
+  // access, and the order of its _CE/_WE edges never puts a 2114 into a read. The other
+  // way round, the DRAM probes below would drive CAS against the 2147's Dout.
+  if (ram_present_2147()) {
+    type = T_2147;
+  } else if (ram_present_18Pin()) {
+    // Then standard 18-Pin (with OE test)
     sense4464_18Pin();
   }
 
@@ -305,8 +417,11 @@ void test_18Pin() {
       // Speed grade LAST — the chip is functionally good at this point; the tACC probe
       // only decides the displayed "-20"/"-30"/"-45" postfix (see speedProbe_2114).
       g_speedSuffix = speedProbe_2114();
-    } else if (type == T_411000) {
-      DDRB = (DDRB & 0xE0) | 0x1D;
+    } else if (type == T_2147) {
+      test_2147();  // one out-of-line call, see there
+    } else if (type >= T_411000) {  // 411000 or 414000 (5.3.0; 2114/2147 are handled above,
+                                    // every other DRAM type above it belongs to another socket)
+      DDRB = (DDRB & 0xE0) | 0x1F;  // 5.3.0: PB1 too (TF high on the 411000, A10 on the 414000)
       DDRC = (DDRC & 0xE0) | 0x17;
       DDRD = (DDRD & 0x18) | 0xE7;
       checkAddressing_18Pin_Alt();
@@ -314,17 +429,14 @@ void test_18Pin() {
       pass_18Alt(0, false);
       pass_18Alt(1, false);
       // Patterns 4-5: random WITH retention testing (REAL retention: write row ->
-      // controlled aging -> read back, aging row not refreshed).
-      for (uint8_t patNr = 4; patNr <= 5; patNr++) {
-        if (patNr == 5) invertRandomTable();
-        for (uint16_t row = 0; row < 1024; row++)
-          writeRow_18Pin_Alt(row, patNr);
-      }
+      // controlled aging -> read back, aging row not refreshed). Out of line (5.3.0).
+      randomPasses_18Alt();
       // CBR refresh-counter test AFTER the full regular test (so the success screen is not
       // shown prematurely), loop mode only, every 10th run. pass_18Alt(0,true): re-write +
-      // ~60 s CBR (own "CBR:<sec>" screen + LED off) + verify. 411000 is CBR-capable.
-      if (CFG_LOOP_ACTIVE && (s_runCount % 10 == 1)) {
-        cbrScreenPrep();  // render BEFORE the write phase (25-60 ms zero-refresh)
+      // ~60 s CBR (own "CBR:<sec>" screen + LED off) + verify. 411000 and 414000 are
+      // CBR-capable.
+      if (cbrDue()) {
+        cbrScreenPrep();  // render BEFORE the write phase (~190 ms zero-refresh)
         pass_18Alt(0, true);
       }
     } else {
@@ -351,8 +463,8 @@ void test_18Pin() {
       }
       // CBR refresh-counter test AFTER the full regular test, loop mode only, every 10th
       // run, 4464 ONLY (4416 has no CBR). pass_18Pin(0,true): re-write + ~60 s CBR + verify.
-      if (CFG_LOOP_ACTIVE && (s_runCount % 10 == 1) && (type == T_4464)) {
-        cbrScreenPrep();  // render BEFORE the write phase (25-60 ms zero-refresh)
+      if (cbrDue() && (type == T_4464)) {
+        cbrScreenPrep();  // render BEFORE the write phase (~190 ms zero-refresh)
         pass_18Pin(0, true);
       }
     }
@@ -374,36 +486,10 @@ bool ram_present_18Pin(void) {
   PORTC = 0b00010101;
   DDRD = 0b11100111;
 
-  // Basic write/read test
-  rasHandling_18Pin(0);
-  configDataOut_18Pin();
-  WE_LOW18;
-  setData18Pin(0x5);
-  setAddr18Pin(0x00);
-  CAS_LOW18;
-  NOP;
-  CAS_HIGH18;
-  WE_HIGH18;
-  RAS_HIGH18;
-
-  configDataIn_18Pin();
-  OE_LOW18;
-  rasHandling_18Pin(0);
-  setAddr18Pin(0x00);
-  CAS_LOW18;
-  // tCAC margin: two NOPs sample at 31-94 ns, under the 75-100 ns tCAC of a -15/-20
-  // grade 4416/4464 — a good part then mis-senses. Four NOPs give 156-219 ns.
-  NOP;
-  NOP;
-  NOP;
-  NOP;
-  uint8_t result = (getData18Pin() & 0xF);
-  CAS_HIGH18;
-  OE_HIGH18;
-  RAS_HIGH18;
-
+  // Basic write/read test through the shared cell accessor (see cell18)
+  cell18(0, 0, 0x5);
   // Ports will be reconfigured by caller
-  return (result == 0x5);
+  return (cell18(0, 0, RD18) == 0x5);
 }
 
 bool ram_present_18Pin_alt(void) {
@@ -463,6 +549,22 @@ bool ram_present_2114(void) {
       return true;
   }
   return false;
+}
+
+/**
+ * Detect a 2147 SRAM (rotated, like the 2114). Writes 0 and 1 to one cell and reads both
+ * back through Dout (PC2). Every other 18-pin type has an INPUT on PC2 (CAS on the DRAMs,
+ * A2 on the 2114), which reads the pull-up: 1 after the write of 0, so none of them can
+ * pass. Runs before all other 18-pin probes, see test_18Pin.
+ * noinline: called from test_18Pin, which is inlined into main() (see the build note in
+ * the sketch header).
+ */
+bool __attribute__((noinline)) ram_present_2147(void) {
+  sram2147_init();
+  sram2147_write(PROBE_2147, 0);
+  if (sram2147_read(PROBE_2147) != 0) return false;
+  sram2147_write(PROBE_2147, 1);
+  return sram2147_read(PROBE_2147) == 1;
 }
 
 //=======================================================================================
@@ -533,30 +635,60 @@ static inline uint8_t read18Pin(uint16_t row, uint8_t col) {
 }
 
 /**
- * Cell accessor for the decoder-alias march (see marchAxes in common.h). Only DQ1 takes
- * part: the march needs a clean 0/1 per address, and the other three data lines are
- * covered far better by the pattern passes than a single walking bit ever did.
- * A rolling RAS-only refresh per access keeps the array alive -- the 4416 predates CBR,
- * and 256 rows at ~10 us per read+write step put the worst write-to-read gap (about two
- * march elements, ~5 ms) past the 4 ms tREF without it.
+ * One complete access to a 4416/4464 cell, bus turn-around included: data = 0..15 writes
+ * that nibble (returns 0), data = RD18 reads and returns the nibble.
+ * Shared by the march and, since 5.1.3, by presence and type detection.
  */
-static uint16_t march18Ref = 0;
-
-static uint8_t march18Pin(uint16_t r, uint16_t c, uint8_t op) {
-  refreshRow_18Pin((uint8_t)march18Ref++);
-  if (type == T_4416) c <<= 1;  // 4416: columns sit on A1..A6
-  if (op == 2) {
+static uint8_t __attribute__((noinline)) cell18(uint8_t row, uint8_t col, uint8_t data) {
+  if (data == RD18) {
     configDataIn_18Pin();
     OE_LOW18;
-    uint8_t v = read18Pin(r, (uint8_t)c) & 1;
+    uint8_t v = read18Pin(row, col);
     OE_HIGH18;
     return v;
   }
   configDataOut_18Pin();
   WE_LOW18;
-  write18Pin(r, (uint8_t)c, op);
+  write18Pin(row, col, data);
   WE_HIGH18;
   return 0;
+}
+
+/**
+ * Cell accessor for the decoder-alias march (see marchAxes in common.h). Only DQ1 takes
+ * part: the march needs a clean 0/1 per address, and the other three data lines are
+ * covered far better by the pattern passes than a single walking bit ever did.
+ * A rolling RAS-only refresh per access keeps the array alive (the 4416 predates CBR).
+ *
+ * 5.2.0: TWO rows per access, the counter scattered straight onto the port pins (same
+ * scheme as march16Pin). Until now it was one refreshRow_18Pin per access: with its bit
+ * scatter one access cost 367 cycles = 22.9 us, so the 256 rows came round every
+ * 5.84-5.96 ms (LA, 4464 and 4416) -- 146-149% of the 4 ms tREF, since 5.1.1 (5.1.2:
+ * ~135%). A part with marginal retention then failed as "Decoder Alias". The row order
+ * is free as long as all 256 addresses come round, and the bits that already sit at
+ * their port position stay there:
+ *   bits 0,1,2,5,6,7 -> PD0,PD1,PD2,PD5,PD6,PD7 (A6,A5,A4,A7,A3,A2)
+ *   bit 3 -> PB2 (A0)   bit 4 -> PB4 (A1)
+ * PD3 (18-pin DIP input) and PD4 (NC) keep their PORTD bits. RAS stays low for 6 cycles
+ * = 375 ns (tRAS min 120-200 ns). No cli: an ISR landing in the pulse stretches it to
+ * ~6.5 us, under the 10 us tRAS max (LA on the 16-pin twin: 6.42-6.44 us).
+ */
+static uint8_t march18Ref;
+
+static uint8_t march18Pin(uint16_t r, uint16_t c, uint8_t op) {
+  for (uint8_t i = 2; i; i--) {
+    uint8_t n = march18Ref++;
+    PORTD = (PORTD & 0x18) | (n & 0xE7);
+    PORTB = (PORTB & 0xEB) | ((n >> 1) & 0x04) | (n & 0x10);
+    RAS_LOW18;  // CAS is HIGH here (every cell18 access ends that way) -> RAS-only refresh
+    NOP;
+    NOP;
+    NOP;
+    NOP;
+    RAS_HIGH18;
+  }
+  if (type == T_4416) c <<= 1;  // 4416: columns sit on A1..A6
+  return cell18((uint8_t)r, (uint8_t)c, op == 2 ? RD18 : op) & 1;
 }
 
 void checkAddressing_18Pin() {
@@ -568,7 +700,7 @@ void checkAddressing_18Pin() {
 
   // Restore I/O direction: checkAddressShorts leaves address pins as inputs with pull-ups
   DDRB = 0b00111111;
-  PORTB = 0b00100010;  // RAS=HIGH
+  PORTB = 0b00100010;  // /WE (PB1) HIGH, PB5 (LED) HIGH; RAS is PC4
   DDRD = 0b11100111;
   PORTD = 0x00;
   WE_HIGH18;
@@ -586,103 +718,25 @@ void checkAddressing_18Pin() {
 
 
 /**
- * Optimized 18-Pin DRAM Detection (streamlined)
+ * 4416 or 4464?
+ *
+ * 5.1.3 (flash): written with the cell accessor. The former version carried the
+ * address/data scatter of setAddr18Pin/setData18Pin inline nine times, repeated the
+ * presence test ram_present_18Pin had just passed, and needed a helper of 346 bytes
+ * (sense_write_read_18Pin) for what cell18 does in three calls.
+ *
+ * Write 0 to column 0 and 0xF to column 1 of row 0. On a 4416 the columns sit on A1..A6,
+ * A0 is not decoded, and both land in the same cell: column 0 then reads back non-zero.
+ * A7 (column 0x80) is tried the same way as confirmation.
  */
-/**
- * Write and read test pattern for chip sensing
- * @param row Row address
- * @param addr Column address for write
- * @param data Data value to write
- * @return Data value read back from address 0
- */
-static inline uint8_t sense_write_read_18Pin(uint16_t row, uint8_t addr, uint8_t data) {
-  rasHandling_18Pin(row);
-  configDataOut_18Pin();
-  WE_LOW18;
-  setData18Pin(data);
-  setAddr18Pin(addr);
-  CAS_LOW18;
-  NOP;
-  CAS_HIGH18;
-  // 5.0.10: close the row between write and read-back. Both accesses used to share one
-  // RAS window, with the mode switch (setAddr, WE, data direction, OE) inside it —
-  // measured 223-237 cycles = 14.0-14.8 us, over the 10 us NMOS tRAS max. The cell holds
-  // its charge across the precharge, so the read-back is unaffected.
-  RAS_HIGH18;
-  WE_HIGH18;
-  configDataIn_18Pin();
-  OE_LOW18;
-  rasHandling_18Pin(row);  // re-open the row (this re-applies the ROW address)
-  setAddr18Pin(0x00);      // column address AFTER the row latch, not before
-  CAS_LOW18;
-  // tCAC margin: two NOPs sample at 31-94 ns, under the 75-100 ns tCAC of a -15/-20
-  // grade 4416/4464 — a good part then mis-senses. Four NOPs give 156-219 ns.
-  NOP;
-  NOP;
-  NOP;
-  NOP;
-  uint8_t result = getData18Pin() & 0xF;
-  CAS_HIGH18;
-  RAS_HIGH18;
-  OE_HIGH18;
-  return result;
-}
-
 void sense4464_18Pin() {
-  // RAM check - initial presence test
-  rasHandling_18Pin(0);
-  configDataOut_18Pin();
-  WE_LOW18;
-  setData18Pin(0x5);
-  setAddr18Pin(0x00);
-  CAS_LOW18;
-  NOP;
-  CAS_HIGH18;
-  WE_HIGH18;
-  RAS_HIGH18;
-
-  configDataIn_18Pin();
-  OE_LOW18;
-  rasHandling_18Pin(0);
-  setAddr18Pin(0x00);
-  CAS_LOW18;
-  // tCAC margin: two NOPs sample at 31-94 ns, under the 75-100 ns tCAC of a -15/-20
-  // grade 4416/4464 — a good part then mis-senses. Four NOPs give 156-219 ns.
-  NOP;
-  NOP;
-  NOP;
-  NOP;
-  if ((getData18Pin() & 0xF) == 0xF) {
-    type = -1;
-    return;
+  type = T_4416;
+  cell18(0, 0x00, 0x0);
+  cell18(0, 0x01, 0xF);
+  if (cell18(0, 0x00, RD18) == 0) {
+    cell18(0, 0x80, 0xF);
+    if (cell18(0, 0x00, RD18) == 0) type = T_4464;
   }
-  CAS_HIGH18;
-  OE_HIGH18;
-
-  // Simplified 4416/4464 logic - Test A0 and A7
-  rasHandling_18Pin(0);
-  configDataOut_18Pin();
-  WE_LOW18;
-  setData18Pin(0x0);
-  setAddr18Pin(0x00);
-  CAS_LOW18;
-  NOP;
-  CAS_HIGH18;
-  WE_HIGH18;
-  RAS_HIGH18;
-
-  // Test A0 (most important) - write 0xF to address 0x01, read from 0x00
-  uint8_t a0_test = sense_write_read_18Pin(0, 0x01, 0xF);
-
-  if (a0_test != 0x0) {
-    type = T_4416;  // A0 aliased
-  } else {
-    // Test A7 for confirmation - write 0xF to address 0x80, read from 0x00
-    uint8_t a7_test = sense_write_read_18Pin(0, 0x80, 0xF);
-    type = (a7_test != 0x0) ? T_4416 : T_4464;
-  }
-
-  RAS_HIGH18;
 }
 
 /**
@@ -917,6 +971,11 @@ void writeRow_18Pin(uint16_t row, uint8_t patNr) {
   const RAM_Definition *rt = &ramTypes[type];
   uint16_t last_row = rt->rows - 1;
 
+  // 5.2.0: cli() BEFORE the row opens (as in writeRow_16Pin). It used to follow the
+  // setup below, so the millis ISR could land in the first RAS-low window: 3.94 us
+  // stretched to 9.999 us -- exactly the 10 us tRAS max (LA: 4416 4 of 512, 4464 2 of
+  // 512 row writes; 5.1.2 had the same window 4 cycles longer, ~10.25 us).
+  cli();
   rasHandling_18Pin(row);
   WE_LOW18;
   configDataOut_18Pin();
@@ -930,7 +989,6 @@ void writeRow_18Pin(uint16_t row, uint8_t patNr) {
   // preheader — i.e. in the first RAS-low window, which measured 10.62 us against the
   // 4416's 10 us tRAS max while the steady-state windows sat at 8.69 us (LA, 5.1.1).
   uint16_t row_mix = row + (row >> 4);
-  cli();
   // 5.0.10 (HW-measured): cycle RAS after the row-open setup above (snapshot, cli,
   // and on the write path WE_LOW/configDataOut). That setup used to sit inside the
   // RAS-low window, making the first window of each row 196 cycles vs ~120
@@ -996,6 +1054,7 @@ void sense411000_18Pin_Alt() {
   // All tests must be correct
   if (test1 == 0 && test2 != 0 && test3 == 0) {
     type = T_411000;
+    senseA10_18Alt();  // 5.3.0: -> T_414000 if A10 on PB1 decodes (out of line)
   }
   // Note: Don't call error() here - let test_18Pin() handle it if type remains -1
 }
@@ -1052,13 +1111,49 @@ static inline uint8_t read_addr_alt_18Pin(uint16_t row, uint16_t col) {
 /**
  * Cell accessor for the decoder-alias march (see marchAxes in common.h). One CBR per
  * access: a 1024-address element runs ~8 ms, right at the part's 8 ms tREF, and the
- * worst write-to-read gap spans two of them.
+ * worst write-to-read gap spans two of them. 414000 (5.3.0): the same accessor, 2048
+ * addresses per element, 1024 CBR per 16 ms needed -- the same 15.6 us per CBR, so 1024
+ * of them take what 512 take on the 411000 (LA: 6.53-7.04 ms -> ~13.1-14.1 ms = 82-88%).
  */
-static uint8_t march18Alt(uint16_t r, uint16_t c, uint8_t op) {
+// noinline (5.3.0): senseA10_18Alt calls it directly, and an inlined copy there would
+// cost ~100 bytes; marchAxes reaches it through the pointer as before.
+static uint8_t __attribute__((noinline)) march18Alt(uint16_t r, uint16_t c, uint8_t op) {
   casBeforeRasRefresh_18Pin_Alt();
   if (op == 2) return read_addr_alt_18Pin(r, c);
   write_alt_18Pin(r, c, op);
   return 0;
+}
+
+/**
+ * 5.3.0: 4Mx1 (414000) or 1Mx1 (411000)? Both sit in the 18-pin socket with the 411000
+ * pinout; the 4Mx1 has A10 on chip pin 4 (PB1), where the 1Mx1 has TF (or NC). Runs only
+ * on a part the 411000 probe accepted. For v = 0 and 1: write v to (0,0) and the
+ * complement to (A10,0) and (0,A10), then read the three back. A 1Mx1 does not decode
+ * A10, so both complement writes land on (0,0) and the first read already decides --
+ * its TF pin sees PB1 low only during those two writes (the 4464 probe before toggles
+ * PB1 as its /WE anyway). A 4Mx1 keeps the three cells apart in both polarities. Both
+ * axes must decode A10: a 4Mx1 with a dead A10 (or the ZIP adapter's JP1 on TF) stays a
+ * 411000 and is tested as one -- the name on the display tells. Through the march
+ * accessor: a CBR and one access of ~3 us RAS low under cli each. Ends with PB1 high.
+ */
+static void __attribute__((noinline)) senseA10_18Alt(void) {
+  // PB1 is an output from here on: every 10-bit address drives it high (TF inactive on a
+  // 1Mx1, see lut_18Pin_High); only this probe and a 414000's A10 = 1 drive it low.
+  DDRB |= 0x02;
+  uint8_t v = 0;
+  do {
+    march18Alt(0, 0, v);
+    march18Alt(0x400, 0, v ^ 1);  // row A10
+    march18Alt(0, 0x400, v ^ 1);  // column A10
+    if (march18Alt(0, 0, 2) != v || march18Alt(0x400, 0, 2) == v ||
+        march18Alt(0, 0x400, 2) == v)
+      break;  // the first read already fails on a 1Mx1
+  } while (++v < 2);
+  setAddr_18Pin_Alt(0);  // PB1 high again: TF inactive on a 1Mx1
+  if (v == 2) {
+    type = T_414000;
+    altPB = 16;
+  }
 }
 
 void checkAddressing_18Pin_Alt() {
@@ -1067,10 +1162,12 @@ void checkAddressing_18Pin_Alt() {
   // PD4 (NC), and left PD7 (alt A6) untested.
   // mC 0x00 -> 0x10: A0 is PC4 in the Alt pinout (setAddr18Alt_inl), so it was the only
   // address line never short-tested.
-  checkAddressShorts(0x15, 0x10, 0xE7);
+  // 5.3.0: PB1 is A10 on the 414000 and short-tested there; on the 411000 it is TF and
+  // stays out (driven high).
+  checkAddressShorts((type == T_414000) ? 0x17 : 0x15, 0x10, 0xE7);
 
   // Restore I/O direction: checkAddressShorts leaves address pins as inputs with pull-ups
-  DDRB = (DDRB & 0xE0) | 0x1D;
+  DDRB = (DDRB & 0xE0) | 0x1F;
   DDRC = (DDRC & 0xE0) | 0x17;
   DDRD = (DDRD & 0x18) | 0xE7;
   PORTD = 0x00;
@@ -1079,7 +1176,8 @@ void checkAddressing_18Pin_Alt() {
   // walking-1 loops. This is the type that needed it most: x1 leaves no room for unique
   // peer data, so the old test could not see peer-onto-peer aliasing AT ALL, and with
   // delayRows = 1 the pattern pipeline checks row N-1 before row N+k is ever written.
-  marchAxes(1024, 1024, &march18Alt);
+  // 5.3.0: 1024 x 1024 or 2048 x 2048 (414000, altPB; a dead A10 shows as A10).
+  marchAxes((uint16_t)altPB << 7, (uint16_t)altPB << 7, &march18Alt);
 }
 
 /**
@@ -1097,12 +1195,12 @@ static void __attribute__((noinline)) buildPdLut_18Alt(uint8_t *pd_lut) {
 // CHECKERBOARD COUPLING TEST for 411000 (replaces former constant patterns 0-3)
 //=======================================================================================
 //
-// The previous fast path wrote the ENTIRE 1Mx1 array, then read it all back, so
-// the first-written row stayed unrefreshed for the whole write phase (~0.5 s) —
-// ~60x over the 8 ms refresh spec, a latent source of FALSE failures on weak
-// cells or at temperature. This version bounds the write->read window with a
-// 1-row pipeline lag (write row N, read row N∓1) and NO retention delays, while
-// adding spatial coupling coverage via a checkerboard background.
+// pass_18Alt (below) writes every row, then reads every row back (write-all ->
+// read-all), so both vertical neighbours of a victim are written before it is read
+// (inter-row coupling). The write->read window of a row is the whole sweep, far
+// beyond the 8 ms (411000) / 16 ms (414000) refresh spec, so the sweeps keep every
+// row alive with CBR refresh: an 8-CBR catch-up batch after each 64-column burst
+// (cbrCatchup_18Alt), on average 1 CBR per 8 columns. No retention delays.
 //
 // Background per cell:  bit = ((row ^ col) & 1).
 //   For 411000 the column LSB A0 == the outer PORTC loop index (pc_i), so the
@@ -1110,12 +1208,12 @@ static void __attribute__((noinline)) buildPdLut_18Alt(uint8_t *pd_lut) {
 //   Two passes (normal + inverted) give every cell both 0 and 1; adjacent cells
 //   always hold opposite values (row/column coupling).
 //
-// Two passes for row-order coverage:
-//   Pass 0: ascending  write, read lag N-1, normal background.
-//   Pass 1: descending write, read lag N+1, inverted background.
+// Both passes run in ascending row order; pass 1 inverts the background.
 //
 // Port-ordered iteration preserved (Outer PORTC/A0 x2, Middle PORTB/A7-9 x8,
 // Inner PORTD/A1-6 x64 = 1024 columns) — one port write per CAS in the hot loop.
+// 414000 (5.3.0): Middle PORTB/A7-A10 x16 = 2048 columns, 2048 rows; bursts and CBR
+// catch-up unchanged, so 1 CBR per 8 columns meets its 1024 / 16 ms as it meets 512 / 8 ms.
 //
 // KNOWN LIMITATION (out of scope): pure transition / idempotent coupling faults
 // need per-cell read-modify-write, too costly in page mode.
@@ -1132,7 +1230,7 @@ static void __attribute__((noinline)) buildPdLut_18Alt(uint8_t *pd_lut) {
 // Catch-up CBR burst for the 411000 checkerboard. Entry: CAS LOW (hidden). Precharges
 // the row, then runs EIGHT back-to-back CBR cycles while CAS stays low ("hidden", no
 // extra CAS edges), then re-opens the current row and restores the column PORTC
-// (A0/control/WE/DIN) + PORTB (A7-A9). Refresh average stays 1 CBR per 8 cols
+// (A0/control/WE/DIN) + PORTB (A7-A10). Refresh average stays 1 CBR per 8 cols
 // (15.625 us budget, 8 ms/512), but the expensive row-reopen (setAddr call) is paid
 // once per 64-col burst instead of 8x. The 64-col burst (~55-70 us RAS-low) stays
 // under the ~100 us page-mode RAS limit. noinline so the body exists once.
@@ -1149,16 +1247,17 @@ static void __attribute__((noinline)) cbrCatchup_18Alt(uint16_t row, uint8_t pc,
   setAddr_18Pin_Alt(row);  // re-open the current row
   RAS_LOW_18PIN_ALT;
   PORTC = pc;  // restore column PORTC (A0/control/WE/DIN)
-  PORTB = pb;  // restore A7-A9
+  PORTB = pb;  // restore A7-A10
 }
 
-// Unified test pass for the 411000 (18-pin Alt, 1Mx1, 1-bit). Replaces the former
-// checkerWriteRow/checkerReadRow/checkerboardTest_18Alt + writeRow/checkRow_18Pin_Alt.
+// Checkerboard pass (0-1) for the 411000/414000 (18-pin Alt, 1-bit). Replaces the former
+// checkerWriteRow/checkerReadRow/checkerboardTest_18Alt; patterns 4-5 still run through
+// writeRow/checkRow_18Pin_Alt (randomPasses_18Alt).
 // write-all -> read-all (inter-row coupling); 64-col bursts with an 8-CBR catch-up
 // batch after each burst — the CBR counter sweep keeps every row alive across the
 // sweeps (1 CBR per 8 cols average = 15.625 us budget) and bounds tRAS. No quadrant.
-//   patNr 0/1 = checkerboard ((row^inv)^A0) ; 4/5 = pseudo-random (5 = inverted)
-// Cell layout per row: A0 (pc_i) x A7-A9 (pb_i, pb_col table) x A1-A6 (pd_lut).
+//   patNr 0/1 = checkerboard ((row^inv)^A0), both passes in ascending row order
+// Cell layout per row: A0 (pc_i) x A7-A10 (pb_i, pb_addr_18Alt) x A1-A6 (pd_lut).
 static void __attribute__((hot)) pass_18Alt(uint8_t patNr, bool runCBR) {
   uint8_t pd_lut[64];
   buildPdLut_18Alt(pd_lut);
@@ -1169,17 +1268,17 @@ static void __attribute__((hot)) pass_18Alt(uint8_t patNr, bool runCBR) {
   uint8_t pc_w0 = pc_upper | 0x04;         // A0=0, CAS=HIGH, WE=LOW
   uint8_t pc_w1 = pc_upper | 0x04 | 0x10;  // A0=1
   cli();
-  for (uint16_t row = 0; row < 1024; row++) {
+  for (uint16_t row = 0; row < ((uint16_t)altPB << 7); row++) {
     uint8_t rp = (uint8_t)(row ^ inv) & 1;
     RAS_HIGH_18PIN_ALT;
     setAddr_18Pin_Alt(row);
     RAS_LOW_18PIN_ALT;
     WE_LOW_18PIN_ALT;
-    uint8_t pb_base = PORTB & 0xEA;
+    uint8_t pb_base = PORTB & 0xE8;
     for (uint8_t pc_i = 0; pc_i < 2; pc_i++) {
       uint8_t pc_val = pc_i ? pc_w1 : pc_w0;
       uint8_t check_din = rp ^ pc_i;  // checkerboard DIN bit for this A0
-      for (uint8_t pb_i = 0; pb_i < 8; pb_i++) {
+      for (uint8_t pb_i = 0; pb_i < altPB; pb_i++) {
         uint8_t pb_val = pb_base | pgm_read_byte(&pb_addr_18Alt[pb_i]);
         PORTB = pb_val;
         // Full 64-col burst (~55-60 us RAS-low < ~100 us page limit), then ONE batch
@@ -1209,16 +1308,16 @@ static void __attribute__((hot)) pass_18Alt(uint8_t patNr, bool runCBR) {
   // ---------------- READ ALL ROWS ----------------
   uint8_t pc_r0 = pc_upper | 0x04 | 0x02;         // A0=0, WE=HIGH
   uint8_t pc_r1 = pc_upper | 0x04 | 0x02 | 0x10;  // A0=1
-  for (uint16_t row = 0; row < 1024; row++) {
+  for (uint16_t row = 0; row < ((uint16_t)altPB << 7); row++) {
     uint8_t rp = (uint8_t)(row ^ inv) & 1;
     RAS_HIGH_18PIN_ALT;
     setAddr_18Pin_Alt(row);
     RAS_LOW_18PIN_ALT;
-    uint8_t pb_base = PORTB & 0xEA;
+    uint8_t pb_base = PORTB & 0xE8;
     for (uint8_t pc_i = 0; pc_i < 2; pc_i++) {
       uint8_t pc_val = pc_i ? pc_r1 : pc_r0;
       uint8_t check_exp = (rp ^ pc_i) ? 0x08 : 0x00;
-      for (uint8_t pb_i = 0; pb_i < 8; pb_i++) {
+      for (uint8_t pb_i = 0; pb_i < altPB; pb_i++) {
         uint8_t pb_val = pb_base | pgm_read_byte(&pb_addr_18Alt[pb_i]);
         PORTB = pb_val;
         PORTC = pc_val;
@@ -1261,7 +1360,7 @@ void rasHandling_18Pin_Alt(uint16_t row) {
 // Checkerboard coupling (0-1) runs through pass_18Alt; THESE provide the real
 // retention test: write a row, read it back delayRows rows later (after aging) without
 // refreshing it. Streamlined vs pass_18Alt: plain setAddr_18Pin_Alt() per column (no
-// port-order LUTs) + a RAS-only recycle every RAS_BURST_ALT cols to bound tRAS.
+// port-order LUTs) + a RAS-only recycle every RAS_BURST_ALT_RND cols to bound tRAS.
 // Data bit = bit 3 of randomTable (DIN=PC0 on write, DOUT=PC3 on read).
 
 void refreshRow_18Pin_Alt(uint16_t row) {
@@ -1271,7 +1370,7 @@ void refreshRow_18Pin_Alt(uint16_t row) {
 }
 
 void checkRow_18Pin_Alt(uint16_t row, uint8_t patNr) {
-  uint16_t cols = ramTypes[type].columns;  // 1024
+  uint16_t cols = ramTypes[type].columns;  // 1024 / 2048 (414000)
   uint16_t row_mix = row + (row >> 4);
   // K-hoist + 256-col block split (see writeRow_18Pin_Alt): indices bit-identical.
   uint8_t Krow = (uint8_t)(row_mix ^ (row_mix >> 8));
@@ -1286,13 +1385,13 @@ void checkRow_18Pin_Alt(uint16_t row, uint8_t patNr) {
   // burst; per cell only the PC4 bit and the PORTD low nibble remain. PD3/PD4 are not
   // address lines, so their bits (pd_keep) survive every recycle and are read once.
   const uint8_t pd_keep = PORTD & 0b00011000;
-  for (uint8_t blk = 0; blk < (uint8_t)(cols >> 8); blk++) {  // 1024 cols = 4 x 256
+  for (uint8_t blk = 0; blk < (uint8_t)(cols >> 8); blk++) {  // 1024 cols = 4 x 256, 2048 = 8
     uint8_t Kb = Krow ^ blk;
     const uint8_t pbL = pgm_read_byte(&lut_18Pin_High[(uint8_t)(blk << 1)]);       // c8 < 128
     const uint8_t pbH = pgm_read_byte(&lut_18Pin_High[(uint8_t)((blk << 1) | 1)]); // c8 >= 128
     uint8_t c8 = 0;
     do {
-      PORTB = (PORTB & 0b11101010) | ((c8 & 0x80) ? pbH : pbL);
+      PORTB = (PORTB & 0b11101000) | ((c8 & 0x80) ? pbH : pbL);
       const uint8_t pd_base = pd_keep | (uint8_t)((c8 & 0x70) << 1);
       uint8_t k = RAS_BURST_ALT_RND;
       do {
@@ -1318,7 +1417,7 @@ void checkRow_18Pin_Alt(uint16_t row, uint8_t patNr) {
 }
 
 void writeRow_18Pin_Alt(uint16_t row, uint8_t patNr) {
-  const RAM_Definition *rt = &ramTypes[type];  // 411000: rows=1024, cols=1024
+  const RAM_Definition *rt = &ramTypes[type];  // 411000: 1024 x 1024, 414000: 2048 x 2048
   uint16_t cols = rt->columns;
   uint16_t last_row = rt->rows - 1;
   uint16_t row_mix = row + (row >> 4);
@@ -1339,13 +1438,13 @@ void writeRow_18Pin_Alt(uint16_t row, uint8_t patNr) {
   // burst; per cell only the PC4 bit and the PORTD low nibble remain. PD3/PD4 are not
   // address lines, so their bits (pd_keep) survive every recycle and are read once.
   const uint8_t pd_keep = PORTD & 0b00011000;
-  for (uint8_t blk = 0; blk < (uint8_t)(cols >> 8); blk++) {  // 1024 cols = 4 x 256
+  for (uint8_t blk = 0; blk < (uint8_t)(cols >> 8); blk++) {  // 1024 cols = 4 x 256, 2048 = 8
     uint8_t Kb = Krow ^ blk;
     const uint8_t pbL = pgm_read_byte(&lut_18Pin_High[(uint8_t)(blk << 1)]);       // c8 < 128
     const uint8_t pbH = pgm_read_byte(&lut_18Pin_High[(uint8_t)((blk << 1) | 1)]); // c8 >= 128
     uint8_t c8 = 0;
     do {
-      PORTB = (PORTB & 0b11101010) | ((c8 & 0x80) ? pbH : pbL);
+      PORTB = (PORTB & 0b11101000) | ((c8 & 0x80) ? pbH : pbL);
       const uint8_t pd_base = pd_keep | (uint8_t)((c8 & 0x70) << 1);
       uint8_t k = RAS_BURST_ALT_RND;
       do {
@@ -1369,6 +1468,26 @@ void writeRow_18Pin_Alt(uint16_t row, uint8_t patNr) {
   // Retention aging + pipelined read-back via the shared tail (common.cpp).
   refreshRow_18Pin_Alt(row);
   retentionTail(row, last_row, patNr, checkRow_18Pin_Alt);
+}
+
+/**
+ * Patterns 4-5 of the 411000 and 414000: every row through writeRow_18Pin_Alt (which
+ * inlines here). Out of line since 5.3.0: with the 414000's row count in main() the
+ * register allocation there spilled the row writer's loop variables and moved the 4464
+ * and 514xxx row writers too. Here the 411000 row write is the 5.2.0 one except that
+ * `row` stays in registers: 3 cycles less per 16-column burst and 8 per row, 200 cycles
+ * = 12.5 us per 411000 row (W ~2520-2540 us), 392 cycles per 414000 row. The per-cell
+ * loop is unchanged. Aging, cycle-exact simulation of this build (no millis ISR, which
+ * adds ~13-28 us on the 411000 and ~26-56 us on the 414000 by the 5.2.0 LA comparison):
+ * 411000 row 0 8003 us, rows 1-2 7998-8023 us; 414000 rows 0-3 15984-16042 us.
+ */
+static void __attribute__((noinline)) randomPasses_18Alt(void) {
+  const uint16_t nrows = (uint16_t)altPB << 7;  // 1024 (411000) / 2048 (414000)
+  for (uint8_t patNr = 4; patNr <= 5; patNr++) {
+    if (patNr == 5) invertRandomTable();
+    for (uint16_t row = 0; row < nrows; row++)
+      writeRow_18Pin_Alt(row, patNr);
+  }
 }
 
 //=======================================================================================
@@ -1429,16 +1548,9 @@ void checkAddressing_2114(void) {
   // Restore DDR/PORT (checkAddressShorts left address pins as inputs)
   sram2114_init();
 
-  // Write unique nibble values
-  sram2114_write(0, 0x0F);
-  for (uint8_t b = 0; b < 10; b++) {
-    sram2114_write((uint16_t)1 << b, (uint8_t)(b + 1));
-  }
-  // Read back and verify
-  if (sram2114_read(0) != 0x0F) error(0, 1);
-  for (uint8_t b = 0; b < 10; b++) {
-    if (sram2114_read((uint16_t)1 << b) != (uint8_t)(b + 1)) error(b, 1);
-  }
+  // 5.1.3 (flash): the walking-bit write/read that followed here is gone. check_2114 is
+  // a full March C- over all 1024 addresses and finds every address fault the ten
+  // probes did; such a fault now reports as "SRAM Error" instead of "Addressline A<b>".
 }
 
 /**
@@ -1604,4 +1716,47 @@ static const __FlashStringHelper *speedProbe_2114(void) {
   return (const __FlashStringHelper *)(cls == 0   ? sfx20_2114
                                        : cls == 1 ? sfx30_2114
                                                   : sfx45_2114);
+}
+
+/**
+ * Verify 2147 _CE and _WE behaviour (counterpart of check_CSWE_2114, same error codes):
+ *   (a) _CE high: Dout must float. The cell holds 0, so a Dout that keeps driving reads 0
+ *       against the pull-up                                    -> error(1, 7) "SRAM Error 1"
+ *   (b) _WE pulsed low while _CE is still high, with Din = 1: must not write, the cell
+ *       must still read 0                                      -> error(2, 7) "SRAM Error 2"
+ * The _WE pulse with _CE high is the one state sram2147_write avoids for a 2114's sake;
+ * here the chip is already known to be a 2147.
+ */
+static void check_CEWE_2147(void) {
+  const uint16_t TADR = 0x123;
+  sram2147_write(TADR, 0);  // leaves TADR on the bus and _CE high
+  PORTC |= DIN_2147;
+  delayMicroseconds(5);
+  uint8_t tri = PINC & DOUT_2147;
+  PORTC &= ~WE_2147;
+  NOP;
+  NOP;
+  PORTC |= WE_2147;
+  if (!tri) error(1, 7);
+  if (sram2147_read(TADR) != 0) error(2, 7);
+}
+
+/**
+ * 2147 test, once per (loop) run: address-line shorts with the chip deselected, the
+ * control lines, then March C- over 4096 addresses of one bit, with background 0 and
+ * background 1 (the 2114's second, checkerboard background has no meaning for a single
+ * data bit). ~0.2 s in all. No speed grade, see the driver notes. Same error codes as
+ * the 2114: "SRAM Error 1"/"2" control lines, "3"-"7" = M1-M5.
+ *
+ * The march itself is marchC_SRAM (common.cpp), shared with the 82S16/82S17 since 5.2.0.
+ * The 2114 cannot use it: its sequence is inlined into main() together with the timed
+ * row writers of the DRAM types, and taking it out of there changed their register
+ * allocation (verified in the disassembly). This function stays out of line and leaves
+ * main() as close to 5.1.3 as possible.
+ */
+static void __attribute__((noinline)) test_2147(void) {
+  checkAddressShorts(ADDR47_B, ADDR47_C, ADDR47_D);
+  sram2147_init();  // checkAddressShorts left the address pins as inputs
+  check_CEWE_2147();
+  marchC_SRAM(sram2147_read, sram2147_write, 4096);
 }

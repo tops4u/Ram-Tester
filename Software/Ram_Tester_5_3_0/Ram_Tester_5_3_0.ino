@@ -5,8 +5,8 @@ RAM Tester Program for RAM Tester PCB
 
 Author:   Andreas Hoffmann
 Project:  github.com/tops4u/ram-tester
-Version:  5.2.0
-Date:     23.11.2026
+Version:  5.3.0
+Date:     16.12.2026
 
 This software is published under GPL 3.0. Respect the license terms.
 Project hosted at: https://github.com/tops4u/Ram-Tester/
@@ -38,17 +38,20 @@ The goal was to make it work lightning fast!
    1G-5O then 1G-6O  : Ambiguous (single quadrant, could be TMS4532 or MSM3732)
    1 GREEN, 7 ORANGE : 82S16  (256x1 bipolar SRAM, three-state output, 16-pin)
    1 GREEN, 8 ORANGE : 82S17  (256x1 bipolar SRAM, open collector, 16-pin)
+   1 GREEN, 9 ORANGE : 41258  (256Kx1 Static Column, e.g. HM51258, 16-pin)
 
    2 GREEN, 1 ORANGE : 4416   (16Kx4, 18-pin)
    2 GREEN, 2 ORANGE : 4464   (64Kx4, 18-pin)
    2 GREEN, 3 ORANGE : 411000 (1Mx1, 18-pin)
    2 GREEN, 4 ORANGE : 2114   (1Kx4, 18-pin)
    2 GREEN, 5 ORANGE : 2147   (4Kx1 SRAM, 18-pin)
+   2 GREEN, 6 ORANGE : 414000 (4Mx1, 18-pin / SOJ-ZIP adapter)
 
    3 GREEN, 1 ORANGE : 514256 (256Kx4, 20-pin)
    3 GREEN, 2 ORANGE : 514400 (1Mx4, 20-pin)
    3 GREEN, 3 ORANGE : 514258 (256Kx4 Static Column, 20-pin)
    3 GREEN, 4 ORANGE : 514402 (1Mx4 Static Column, 20-pin)
+   3 GREEN, 5 ORANGE : 514410 (1Mx4 Write per Bit, 20-pin)
 
    4 GREEN, 1 ORANGE : 4116   (16Kx1, tested via 20-pin adapter)
    4 GREEN, 2 ORANGE : 4027   (4Kx1, tested via 20-pin adapter)
@@ -58,15 +61,16 @@ The goal was to make it work lightning fast!
 ---------------------------------------------------------------------------------------
    Continuous fast RED blinks    : Configuration error (DIP switch invalid)
    Continuous slow RED blinks    : No RAM detected in socket
-   1 RED, n ORANGE blinks        : Address line error (n = address line number 0-15)
-   2 RED, 1/2 ORANGE blinks      : Checkerboard error (1 = pass 0 up, 2 = pass 1 down; OLED: "Error Checkerboard")
+   1 RED, n ORANGE blinks        : Address line error (n = address line number 0-10; 9/10 also "Decoder Alias R"/"C")
+   2 RED, 1/2 ORANGE blinks      : Checkerboard error (1 = pass 0, 2 = pass 1; OLED: "Error Checkerboard")
    2 RED, 7 ORANGE blinks        : Random pattern / retention error (patterns 4-5; OLED: "Error RandomData")
    2 RED, 8 ORANGE blinks        : CBR refresh-counter fault (OLED: "CBR Timer fault"; loop-mode CBR test)
+   2 RED, 9 ORANGE blinks        : Write-per-bit mask fault, 514410 (OLED: "Error Write/Bit")
    3 RED, 0 ORANGE blinks        : Address line short (two address lines shorted)
    3 RED, n ORANGE blinks        : Ground short (n = pin number)
    4 RED, n ORANGE blinks        : SRAM error (2114/2147/82S16/82S17) - chip present but failed test
+                                   (OLED: "SRAM Error"; n = 1/2 _CS(_CE)/_WE control, 3-7 March C- M1-M5)
    5 RED, n ORANGE blinks        : Pin shorted to VCC (n = pin number)
-                                   (OLED: "SRAM Error n"; n = 1/2 _CS(_CE)/_WE control, 3-7 March C- M1-M5)
 
 ---------------------------------------------------------------------------------------
  NOTE:
@@ -77,14 +81,17 @@ The goal was to make it work lightning fast!
 
 Test Methodology:
 - All DRAMs are tested using Page Mode for reading and writing
-- Coupling faults verified with a checkerboard ((row ^ col) & 1), run up and down
+- Coupling faults verified with a checkerboard ((row ^ col) & 1), run twice (2nd inverted)
 - Program tests data retention times (not access times or voltage levels)
-- Address decoding and crosstalk verified using pseudo-randomized data patterns
+- Address lines checked for shorts, address decoding verified by a MATS+ march per axis
+- Crosstalk verified using pseudo-randomized data patterns
 - Special handling for 3732 & 4532 chips (half-functional 4164 variants)
 
 Test Patterns (in order):
   0. Checkerboard, ascending rows  (coupling / stuck-at, each cell 0 and 1)
-  1. Checkerboard, descending rows (inverted, opposite aggressor ordering)
+  1. Checkerboard inverted: descending rows (opposite aggressor ordering) on the 16-pin
+     DRAMs, the 4416 and the 4116/4027; ascending on the 4464, 411000/414000 and
+     514xxx (write all, then read all, with CBR refresh)
   4. Random pattern (address decoder and crosstalk test)
   5. Random pattern inverted (full coverage retention test)
 
@@ -447,19 +454,242 @@ Version History:
                 build: march18Pin and the one cli() in main() differ, every other function
                 is instruction-identical (data addresses aside).
 
+- 5.3.0       New types (hardware state: OPEN POINTS): 41258 (256Kx1 static column,
+              Hitachi HM51258), 514410 (1Mx4 write-per-bit, Toshiba TC514410) and 414000
+              (4Mx1, KM41C4000 / TC514100, added 16.12.2026). The datasheets are the
+              source of every rule below. (The 514410 was parked for flash on 16.12.2026
+              and came back the same day, once the OLED library had freed 1524 bytes.)
+              41258 (HM51258: 41256 pinout with /CS on pin 15, 256 refresh cycles / 4 ms,
+              RAS-only, CBR and hidden refresh, tRAS 10 us, 75 us in static column mode):
+              - Detected in the 16-pin socket after the 41257 probe, only on a part that is
+                still a 41256 then (detect41258_16Pin, out of line): two cells of row 0 get
+                opposite levels, row 0 is opened at column 0 with CAS low, and the column
+                is switched to 0xA6 (one PORTD write) with CAS still low. A static column
+                part follows the address, a page-mode part keeps the cell it latched. Both
+                polarities; RAS low 0.9 us under cli, Dout sampled 125-156 ns after the CAS
+                fall and after the switch. A misread can only leave a part a 41256.
+              - Patterns 4-5 run in static column mode, like the 514258/514402 in the
+                20-pin socket (rowSC_16Pin, out of line; writeRow_16Pin hands the row over
+                at its start): /CS low once per RAS window, every column reached by the
+                address alone, read 156 ns after the last port write, written by a 125 ns
+                /WE pulse. Two columns per RAS window (71-74 cycles = 4.4-4.6 us; four
+                would be 11 us), /WE and CAS high at every RAS fall, the address changes
+                only while /WE is high. Checkerboard (FPM with hidden refresh), march and
+                the loop-mode CBR test are the 41256 ones; each of them changes the column
+                address only while /CS is high, so the missing column latch does not matter
+                there.
+              - Retention: the static column rows are shorter than the 41256 rows (first
+                to last RAS edge 1468.8 us read / 1500.7 us write against 1828.7 / 1817.7),
+                so ramTypes[T_41258] = {1, 512, 512, SC, {99, 24}, 77}: every steady row
+                ages 4011.5 us, row 0 and row 511 4021.6 us (with the 41256 values only
+                3331 us = 83%). Counted by running this binary in a cycle-exact AVR
+                simulation that reproduces the LA-measured 41256 read row to 0.1 us
+                (1828.8 vs 1828.7 us). LA on an HM51258 (28.12.2026): rows 1468.8 us
+                read / 1500.5-1501.0 us write, every row aged 4029-4052 us = 100.7-101.3%
+                (the simulation has no interrupts; the millis ISR adds 6.1 us per hit).
+              - Pass: "41258 256Kx1-SC", LED 1 green + 9 orange. Errors as on the 41256.
+              514410 (TC514410: with WB//WE LOW as RAS falls, IO1-IO4 at that edge are a
+              write mask for the cycle -- high = written, low = kept; with /WE high all four
+              bits are written; /WE low at a RAS fall with CAS low is the WCBR test mode):
+              - Every 20-pin path keeps /WE high at each RAS fall (5.1.3), so the part has
+                always been tested correctly as a 514400; it was only misnamed and its mask
+                untested. senseWPB_20Pin (out of line), after the static column probe and
+                only on a 514400: on cell (0,0), for background 0 and F and masks 0-E,
+                write the background, write the complement with the mask armed (CAS high at
+                the RAS fall), read back. All 30 = background ^ mask -> T_514410; mask 0
+                writing at most one bit in both backgrounds but fewer than 30 -> "Error
+                Write/Bit" (new screen, LED 2 red + 9 orange); anything else stays a 514400
+                (a bad cell (0,0) is then reported by the regular test). RAS windows <= 1.2
+                us under cli, 213 us in all. Checked in the simulation against a model of
+                a 514410, a 514400 and a 514410 with one dead mask bit.
+              - Pass: "514410 1Mx4-WPB", LED 3 green + 5 orange. Tested as the 514400.
+              Type indices: T_41258 = 14, T_414000 = 15, T_514410 = 16 (15 before the
+              414000 came), the SRAM types move up by three (T_2114 17 ... T_82S17 20).
+              414000 (4Mx1: Samsung KM41C4000, Toshiba TC514100, Hitachi HM514100 ...; the
+              411000 pinout with A10 on chip pin 4, where the 1Mx1 has TF; 1024 refresh
+              cycles / 16 ms, CBR, RAS-only and hidden refresh, tRAS 10 us):
+              - A10 is PB1 (18-pin socket pin 4), driven INVERTED through lut_18Pin_High and
+                pb_addr_18Alt (16 entries each, were 8): every 10-bit address drives PB1
+                high, so the TF pin of a 411000 stays high wherever it is wired (DIP-18 pin
+                4; ZIP through the SOJ/ZIP adapter's JP1 on A10). PB1 is an output from the
+                A10 probe on (was an input with pull-up). The alt PORTB masks keep
+                0b11101000 instead of 0b11101010 (same instructions).
+              - Detection: senseA10_18Alt (out of line), only after a positive 411000 probe:
+                for v = 0 and 1, v to (0,0) and the complement to (A10,0) and (0,A10), read
+                the three back. Both axes must decode A10 -> T_414000 (altPB = 16, the
+                PORTB column steps). A 1Mx1 fails at the first read; PB1 is low only during
+                two writes (12 us). Through march18Alt (now noinline): a CBR and ~3 us RAS
+                low under cli per access, 143 us in all on a 4Mx1. A 4Mx1 with a dead A10
+                (or a ZIP with JP1 on TF) stays a 411000 -- the name tells. Checked in the
+                simulation against a 1Mx1 and a 4Mx1 model.
+              - Test: the 411000 sequence on 2048 x 2048. Address shorts include PB1 (on the
+                411000 PB1 = TF stays out). March 2048 per axis; 1024 CBR take what 512
+                take on the 411000 (LA 6.53-7.04 ms) -> ~13.1-14.1 ms = 82-88% of 16 ms.
+                Checkerboard with 16 PORTB steps: 1 CBR per 7.6 us, RAS low <= 52 us
+                (simulation). Patterns 4-5 over 2048 rows; every row of the simulated 4Mx1
+                model got 2048 distinct columns in both paths and read back right.
+              - Retention: ramTypes[T_414000] = {1, 2048, 2048, LONG_EARLY, {208, 129}, 252}.
+                Row 0 stands in for delays[1] + a check, ~8.4 ms, more than 255 steps:
+                RAM_FLAG_LONG_EARLY makes the early rows wait delays[0] twice (earlyWait,
+                out of line, so retentionTail's steady path stays instruction-identical;
+                the early rows of every type pay 32 cycles = 2.0 us more). Cycle-exact
+                simulation of this build: row write W 5063-5087 us; rows 0-3 age
+                15984-16042 us (row 3 as the last row of a 4-row table: 15984) without the
+                millis ISR, which adds ~26-56 us on the part (scaled from the 411000) ->
+                ~100.1-100.6% of 16 ms. Not yet measured.
+              - Pass: "514100 4Mx1", LED 2 green + 6 orange. A dead A10 reads "Addressline
+                A10", 1 red + 10 orange (the count "Decoder Alias C" also blinks).
+              - Test time ~4x the 411000's 19.4 s, ~78 s (estimated).
+              Side effects of the 414000 (disassembly against the previous 5.3.0 build):
+              - Patterns 4-5 of the 411000/414000 run in randomPasses_18Alt, out of main():
+                with the variable row count inside main() its register allocation spilled
+                the alt row writer's loop variables and moved the 4464 and 514xxx row
+                writers. Out of line, writeRow_18Pin_Alt keeps its per-cell loop, and `row`
+                stays in registers: 3 cycles less per 16-column burst (inside the RAS
+                window, which gets shorter) and 8 per row = 200 cycles = 12.5 us shorter
+                411000 row write. Simulated 411000 aging: row 0 8003 us, rows 1-2
+                7998-8023 us without ISR; on the part ~8011-8051 us expected (5.2.0 LA
+                8024-8064), still >= 100% of 8 ms.
+              - main(): writeRow_18Pin +3 cycles per row on the 4464 and -3 on the 4416
+                (one branch turned round), writeRow_20Pin +1 cycle per row, both before
+                the row opens; writeRow_4116 and test_4116_logic instruction-identical.
+                ramTypes[] of these types stays (far below one 20 us table step).
+              - pass_18Alt: write loop 2 cycles per column shorter (register allocation;
+                CAS high 375 ns, CAS low >= 250 ns, address and data set before the CAS
+                fall), so a 64-column write burst is 8 us shorter; the read loop is
+                identical. checkRow_18Pin_Alt and setAddr_18Pin_Alt differ only in the
+                mask constant; cbrCatchup_18Alt, march18Alt, write_alt_18Pin,
+                read_addr_alt_18Pin, pass_18Pin, checkRow_18Pin, pass_4416_LAG, cell18 and
+                march18Pin are instruction-identical.
+              - The 514410 changes no timed code: with and without it (it was parked and
+                restored on 16.12.2026) writeRow_18Pin, writeRow_20Pin, writeRow_4116 and
+                test_4116_logic in main() are instruction-identical. Its call and type test
+                add 4 instructions to test_20Pin and checkAddressing_20Pin; check_2114 has
+                one rjmp -> jmp (SRAM march, no timing).
+              OLED library (src/U8g2/clib/u8g2.h, 16.12.2026): font rotation, clip window
+              and unicode support switched off, and the 8-bit coordinate mode switched on
+              (U8G2_16BIT was defined although the display is 128 x 64). The firmware uses
+              none of it: text only left to right, no clip window, print() decodes ASCII
+              and every font holds codes below 128; no coordinate exceeds 255 and the name
+              centring in printTestOK never goes negative. -1524 bytes of flash, -27 of
+              RAM. Checked in the cycle-exact simulation (tools/run_screens.py): the I2C
+              byte stream of 42 screens (every type name, loop mode, the half-good bar,
+              the 2114 speed suffix, every error screen, QR/version and config page) and
+              of both value-tile updates is identical to the build with the old settings
+              (the 514410 name and "Error Write/Bit" against the 5.3.0 build before the
+              414000, the rest against the one just before). Rendering is 5.5-11% faster;
+              the CBR countdown digits, drawn without refresh between two sweeps, take
+              1.64 instead of 2.40 ms. Outside the library every function is
+              instruction-identical (only jump tables moved).
+              U8G2_WITHOUT_INTERSECTION would save 110 bytes more, but full screens get up
+              to 7.5% slower than before, so it stays on.
+              82S16/82S17 checked against the N82S16 datasheet (Signetics, May 1982): pinout,
+              the three active-low enables, write and read timing and the probe sequence are
+              right. The datasheet inverts the OUTPUT (pin 6 is /DOUT, "output follows
+              complement of data input during Write"), not the input as the 5.2.0 comments
+              said; the probe measures the polarity anyway, so this changes comments only.
+              The equivalents now name only what the datasheet's cross reference lists
+              (74S200, Intel 3106/3107, AMD 2700/2701, MMI 6531/6530, Intersil 5523A/5533A,
+              Motorola 4256); 74S201, 74S301, 93411/93421 are not in it. The 82S16 code is
+              instruction-identical to 5.2.0 (type numbers aside).
+              Display names follow the part number most makers use (25.12.2026):
+              "511000 1Mx1" (was "411000 1Mx1") and "514100 4Mx1" (was "414000 4Mx1").
+              The type constants keep their old names. Same length: only 3 bytes of string
+              data differ from the build before, the code is identical (no timing change).
+              Comments checked against the code and corrected (28.12.2026, list in
+              Kommentarpruefung_5_3_0.md): pin and data-bit maps, stale procedures and
+              function names, error-code lists. The build is byte-identical to the one before.
+              - Flash, 16.12.2026 (414000 and OLED library): 32082 -> 30904 bytes (-1178),
+                1352 free; RAM 1191 -> 1174. 414000 +346 (A10 probe 170, randomPasses_18Alt
+                366 with main() -280, earlyWait 60 with retentionTail -10, pass_18Alt -2,
+                LUTs +16, name and table rows 24, altPB 1; RAM +10), OLED library -1524
+                (RAM -27).
+              - Flash 31010 -> 32082 bytes (+1072: 41258 row path 492, 41258 probe 176,
+                514410 check 244, its error screen 36, names/tables 56, test_16Pin 54,
+                main() 14), 174 free; RAM 1173 -> 1191. Disassembly against 5.2.0:
+                checkerQuadrant_16Pin, fastPatternTest_16Pin, fastPatternNibble_16Pin,
+                checkRow_16Pin, march16Pin, write16Pin, read16Pin, writeRow_18Pin,
+                writeRow_18Pin_Alt, writeRow_20Pin, pass_20Pin, march20Pin and the 4116
+                paths are instruction-identical (writeRow_4116 with other registers). In
+                writeRow_16Pin the hand-over adds 5 cycles per row before the row opens,
+                and one relocated branch makes the last RAS window of each 32-column chunk
+                1 cycle shorter: a 41256 row write is 11 cycles (0.7 us) shorter, a 4164
+                row 3 cycles, against 4 ms of aging -- far below one table step, ramTypes[]
+                of the other types stays. check_2114 has one rjmp -> jmp (SRAM march, no
+                timing), the 20-pin static column probe loads the type after RAS high
+                instead of before.
+
 =======================================================================================
- OPEN POINTS / KNOWN LIMITATIONS  (as of 5.2.0)
+ OPEN POINTS / KNOWN LIMITATIONS  (as of 5.3.0)
 =======================================================================================
 Not yet verified on hardware
- - The 82S16/82S17 (5.2.0) has never run on a real part. To check: an 82S16 or 74S201
-   (LED 1 green 7 orange), an 82S17 or 74S301 (1 green 8 orange), one part with a pin
-   lifted (SRAM Error), and that a 41257 and an empty socket are still identified as
-   before now that the 82S16 probe runs first (4164, 41256, 4816 confirmed; on 4164 and
-   41256 the probe shows as two 375 ns RAS-only pulses with CAS high). Two points the
-   pull-up based checks rely on, worth watching with the first bipolar part: the setup short
-   checks read its TTL inputs against the internal pull-up (input current IIH must stay
-   small) and the VCC probe releases them after discharging (a floating TTL input sits at
-   ~1.5 V, under the AVR's high threshold). A false "Short Pin" there would point here.
+ - The 41258 (5.3.0) first ran on a real part (Hitachi HM51258) on 28.12.2026 (user
+   report): detected (LED and OLED as expected), and it passes, but often stops with
+   "Decoder Alias R" -- and once it has passed, it passes on every following restart.
+   Most likely a contact problem (worn ZIF socket), not the firmware: the HM51258
+   datasheet gives 256 refresh cycles / 4 ms on A0-A7, which the march refresh covers
+   (Pruefplan section 2). A 41256, a 41257, a 4164 and an empty socket are still
+   identified as before (user report 28.12.2026). LA, RAS/CAS, a full single run that
+   passed (28.12.2026, Pruefplan L1/L2/L4/L5): the probe is two RAS-low windows of
+   0.935 us with CAS falling once in each; patterns 4-5 run 256 RAS windows per row,
+   4.435-4.437 us reading and 4.498-4.625 us writing, CAS falling once in each; rows
+   1468.8 / 1500.5-1501.0 us; every row ages 4029-4052 us = 100.7-101.3% of 4 ms
+   (simulated 4011.5-4021.6 us without the millis ISR); march and checkerboard as on
+   the 41256. LA in loop mode (28.12.2026, RAS/CAS/WE, Pruefplan L3/L19): run 1 with
+   the CBR test passed (re-write, 60 s of CBR only, verify; run 2 then began), 256 CBR
+   took 3.56 ms = 89% of 4 ms at most; in patterns 4-5 /WE is high at every RAS fall
+   and pulses twice per write window (123 ns, both under /CS low). Loop mode: 80 runs
+   passed, 8 of them with the CBR test (user report 28.12.2026). Still to check: one
+   part with a pin lifted.
+ - The 414000 (4Mx1, 5.3.0) has never run on a real part. On the SOJ/ZIP adapter (SOJ
+   pin 5 = A10 wired to P4 since 16.12.2026; ZIP: JP1 on A10): LED 2 green 6 orange and
+   "514100 4Mx1", a pass in single and loop mode (CBR test included). A 411000 must still
+   be a 411000: in the DIP socket, and on the adapter as SOJ and as ZIP with JP1 on A10
+   (DIP socket: passes with this build, LA run of 26.12.2026. SOJ and ZIP: user report of
+   26.12.2026 only from a 5.3.0 build without the A10 probe, still to be checked).
+   LA, RAS/CAS: the A10 probe right after the 411000 probe, 2 accesses on a 1Mx1 and 12
+   on a 4Mx1, each after a CBR; march 1024 CBR within ~13.1-14.1 ms; checkerboard
+   bursts <= ~52 us RAS low; retention ~16.0-16.1 ms on every row (rows 0 and 2047
+   included). These figures come from the simulation, not yet from the LA. LA, PB1
+   (socket pin 4) on a 411000 with this build (26.12.2026, Pruefplan L15): 4 accesses in
+   the probe, PB1 low 3.06 + 9.06 = 12.12 us there (as simulated), high from there to the
+   end of the test; before the detection the VCC probe (2.5 us), the 2147 probe (13.4 us)
+   and the 4464 probe (10.6 us, its /WE) pull it low too.
+ - The 411000 row write is 12.5 us shorter in 5.3.0 (randomPasses_18Alt, see the 5.3.0
+   entry): the LA should show rows ~8011-8051 us (5.2.0: 8024-8064 us), and PB1 driven
+   high instead of resting on the pull-up. A capture of 26.12.2026 (Pruefplan section 9)
+   came from a 5.3.0 build from before 16.12.2026: no A10 probe on PB1, row write
+   2530-2548 us and aging 8024-8064 us, exactly the 5.2.0 LA values. With this build (LA
+   26.12.2026, Pruefplan L16): row write 2518-2533 us, aging 8010-8050 us = 100.1-100.6%
+   of 8 ms, every row >= 8 ms; march (512 CBR <= 7.04 ms) and checkerboard unchanged.
+ - The 514410 (5.3.0) ran on a real part (December 2026, user report): "514410 1Mx4-WPB",
+   a pass. LA 26.12.2026 on the check (RAS, WE, CAS, IO1-IO4; Pruefplan L6): all 30 masks
+   read back as background ^ mask; /WE low at exactly those 30 RAS falls, CAS high at
+   every RAS fall; mask held 311 ns after the RAS fall; data valid 11-12 ns after CAS
+   falls (read at 156 ns). Single run, a 514400 (still 514400), a 514402 (still 514402)
+   and /WE high at every RAS fall over a whole run: fine (user report 26.12.2026).
+   (These checks ran on a 5.3.0 build from before 16.12.2026; on the 20-pin path this build
+   differs by 1 cycle per row in writeRow_20Pin.)
+   LA on a 514400, full single run (26.12.2026, Pruefplan L18; the 514410 runs the same
+   code and ramTypes[] row): patterns 4-5 age every row 16122-16231 us = 100.8-101.4% of
+   16 ms, rows 0 and 1023 included; march 1024 CBR within 9.92 ms (62%), checkerboard
+   11.60 ms (73%); every RAS window <= 85.3 us.
+ - OLED library settings (5.3.0, see the entry): the simulation shows identical bytes on
+   the bus. Every screen looked right on a real display (user report 26.12.2026), but
+   probably on a build from before 16.12.2026, i.e. without these settings: look again:
+   boot screen, detection, pass in single and loop mode (run counter, CBR countdown), an
+   error screen, QR/version and config page.
+ - The 82S16/82S17 (5.2.0) ran on a real N82S16F (15.12.2026, 5.3.0 build): no false
+   "Short Pin" at start-up (the pull-up based short checks are fine with its TTL inputs),
+   identified as 82S16 and passed, LED 1 green 7 orange. /DOUT measured on socket pin 14
+   (analog, during March C-): VOL 0.30 V; driven high from low to 3.5 V within ~30 ns and
+   4.0 V after ~350 ns, so the three-state/open-collector decision (sampled after 1 us
+   against the AVR's VIH of 3.0 V) has 0.5 V margin on this part; output inverted as in
+   the datasheet (s82pol = 1). It still passes (user report 28.12.2026). Still to check:
+   an 82S17 (1 green 8 orange), one part with a pin lifted (SRAM Error) and loop mode.
+   With the 82S16 probe running first, a 4164, 41256, 41257, 4816 and an empty socket
+   are still identified as before (41257 and empty socket: user report 28.12.2026); on
+   4164, 41256 and 41258 the probe shows as two 375 ns RAS-only pulses with CAS high.
  - The 2147 (5.2.0) ran on a real part (LA, 08.12.2026): probe and the full test (2x
    March C-, 81920 accesses) complete; Dout (pin 16) is only driven while _CE is low and
    changes on a write only at the rising _WE edge; every _WE pulse lies inside _CE
@@ -486,8 +716,10 @@ Not yet verified on hardware
    0.46 V p-p at the ICL7660 pump frequency), its +12 V within 11.75..12.33 V (spikes;
    the level itself moves ~40 mV). Left unmeasured by decision (09.12.2026): the end
    of the 60 s CBR phase with its verify read (the way in and 3.5-10.4 s of the phase
-   are measured on 4464, 41256, 514256). No part at hand: a write-per-bit 1Mx4 (a
-   514258 and a 514402 are identified as static column and pass, 08./09.12.2026). A ground short and a VCC short on every pin
+   are measured on 4464, 41256, 514256; on 5.3.0 the whole phase with its end and the
+   verify on a 514410, LA 26.12.2026: 1024 CBR within <= 11.67 ms = 73% of 16 ms, verify
+   of all 1024 rows passed, Pruefplan_5_3_0.md L17). No part at hand then: a
+   write-per-bit 1Mx4 (since measured on 5.3.0, Pruefplan L6/L17; a 514258 and a 514402 are identified as static column and pass, 08./09.12.2026). A ground short and a VCC short on every pin
    of every socket are reported with the right pin (09.12.2026). 4116 in loop mode (LA, 08.12.2026): the march runs in every
    iteration (8 of 8), 128 refreshes within 1.00-1.12 ms, longest RAS-low 7.8 us.
  - 4116 retention (LA, 08.12.2026, same table and writeRow_4116 as 5.1.2): rows 0/1 aged
@@ -547,7 +779,7 @@ Deliberately not covered
 Build
  - Non-OLED build does not compile: printTestOK, drawQR, printQRandVersion and
    twoLineScreen are defined outside #ifdef OLED.
- - 1246 bytes of flash free.
+ - 1352 bytes of flash free (5.3.0, after the OLED library settings).
  - setup() and test_16Pin/18Pin/20Pin (with everything they inline, the row writers of
    patterns 4-5 included) end up in main() as ONE function. Code changed anywhere in
    there can make the compiler hand out registers differently in the row loops, even

@@ -1,5 +1,12 @@
 # Changelog
 
+### 5.3.0 (2026-12-25)
+* New: **41258** 256K × 1 static column DRAM. Display "41258 256Kx1-SC", LED 1 green + 9 orange.
+* New: **514410** 1M × 4 write-per-bit DRAM. The write mask is now checked; before, the chip passed as a 514400. Display "514410 1Mx4-WPB", LED 3 green + 5 orange. New error "Error Write/Bit" (2 red + 9 orange).
+* New: **514100** 4M × 1 DRAM in SOJ or ZIP. Needs ZIP/SOJ adapter V2 with jumper JP1 on A10. Display "514100 4Mx1", LED 2 green + 6 orange.
+* Changed: the 1M × 1 is shown as "511000 1Mx1" (was "411000"), the name most manufacturers use.
+* Changed: OLED library slimmed down, frees 1.5 KB of flash.
+
 ### 5.2.0 (2026-12-15)
 * New: **N82S16**/**17** is also available in 5.2.0 Firmware. There is no internal change to the Firmware released on 2026-12-09! The logic was implemented, just the physical RAM IC was missing to verify the function. So this comes as an early XMas present for 5.2.0 ;-) This Changelog entry is just the confirmation that it actually works.
 

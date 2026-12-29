@@ -1,6 +1,6 @@
 # RAM Tester User Manual
 
-For firmware **5.2.0**, the SMD board **v3.1**, the through-hole (THT) board **v3.0**, the 4116 adapter **v3.4** and the Multi Adapter (ZIP/SOJ).
+For firmware **5.3.0**, the SMD board **v3.1**, the through-hole (THT) board **v3.0**, the 4116 adapter **v3.4** and the Multi Adapter (ZIP/SOJ; 4M×1 chips need its version V2 from December 2026, with jumper JP1).
 
 Printable version: [Manual_5.x.pdf](Manual_5.x.pdf)
 
@@ -290,9 +290,9 @@ To test the next chip, swap the chip and press RESET.
 
 | Switch 1 | Switch 2 | Switch 3 | Mode | Chips |
 |---|---|---|---|---|
-| **ON** | OFF | OFF | 20-pin | 44256, 44258, 514256, 514258, 514400, 514402. Also the [4116 adapter](#3-4116-adapter) with 4116, 4027 |
-| OFF | **ON** | OFF | 18-pin | 4416, 4464, 411000, 2114, 2147 |
-| OFF | OFF | **ON** | 16-pin | 3732, 4532, 4816, 4164, 41256, 41257 |
+| **ON** | OFF | OFF | 20-pin | 514256, 514258, 514400, 514402, 514410. Also the [4116 adapter](#3-4116-adapter) with 4116, 4027 |
+| OFF | **ON** | OFF | 18-pin | 4416, 4464, 511000, 514100, 2114, 2147 |
+| OFF | OFF | **ON** | 16-pin | 3732, 4532, 4816, 4164, 41256, 41257, 41258, 82S16, 82S17 |
 | OFF | OFF | OFF | Self-test | No chip! See [Section 1](#1-first-start-the-self-test) |
 | **ON** | **ON** | **ON** | Setup | No chip! See [Section 5](#5-settings-setup-mode) |
 | any other combination | | | Invalid | Shows `Check DIP`, LED blinks red fast |
@@ -313,11 +313,11 @@ Use the ZIF socket for all DIP chips.
 - Close the lever before you press RESET. An open lever gives `Defect or no RAM!`.
 
 > [!CAUTION]
-> **2114 and 2147 SRAM: insert them rotated by 180°.** Pin 10 goes to the top left, pin 1 to the lower right, and the chip still sits all the way at the top. The 2114 and the 2147 have their power pins swapped compared to the DRAMs. Inserted the normal way, they get reverse polarity.
+> **SRAMs (2114, 2147, 82S16, 82S17): insert them rotated by 180°.** On the 2114 and the 2147, pin 10 goes to the top left; on the 82S16 and the 82S17, pin 9. Pin 1 ends up at the lower right, and the chip still sits all the way at the top. These SRAMs have their power pins swapped compared to the DRAMs. Inserted the normal way, they get reverse polarity.
 
 ### 2.4 ZIP socket
 
-The on-board ZIP socket takes these 20-pin ZIP chips: **44256, 44258, 514256, 514258, 514400, 514402**. Some of them have only 19 pins and fit the same way. Set switch 1 (20-pin).
+The on-board ZIP socket takes these 20-pin ZIP chips: **514256, 514258, 514400, 514402, 514410**. Some of them have only 19 pins and fit the same way. Set switch 1 (20-pin).
 
 - Pin 1 of the chip goes to the **square pad at the left**, in the row closest to the board edge.
 - The **marking on the chip faces the board edge**.
@@ -328,7 +328,7 @@ A ZIP chip also fits the wrong way round, so check this every time.
 > **Never fill the ZIF and ZIP sockets at the same time.** They are wired in parallel. This also applies when an adapter is plugged in.
 
 > [!CAUTION]
-> **Never put a 1M×1 chip (411000, 511000) or a 41256 in ZIP form into the on-board ZIP socket.** Their pinout is different, and the chip can be destroyed. These chips go into the [Multi Adapter](#4-multi-adapter-zipsoj).
+> **Never put a 1M×1 chip (511000), a 4M×1 chip (514100) or a 41256, 41257 or 41258 in ZIP form into the on-board ZIP socket.** Their pinout is different, and the chip can be destroyed. These chips go into the [Multi Adapter](#4-multi-adapter-zipsoj).
 
 ### 2.5 What happens during a test
 
@@ -345,14 +345,18 @@ The tester finds the chip type by itself. You only set the pin count.
 
 Every test uses the access mode of the chip: Fast Page Mode, Static Column or Nibble Mode.
 
-While the test runs, the display shows `RAM-TESTER`, `Detected:`, the chip name and `Checking...`. With a 4164 and 32K mode on, it shows `4164 or 32Kx1`, because the final type is only known at the end. The test takes between 0.2 and about 20 seconds, see the table in [Section 2.7](#27-supported-chips).
+While the test runs, the display shows `RAM-TESTER`, `Detected:`, the chip name and `Checking...`. With a 4164 and 32K mode on, it shows `4164 or 32Kx1`, because the final type is only known at the end. The test takes between 0.2 seconds and about 80 seconds (4M×1), see the table in [Section 2.7](#27-supported-chips).
 
 ### 2.6 Reading the result
 
 **Chip OK:** the display shows a check mark and the chip name. The LED repeats a green and orange code. The green blinks give the group, the orange blinks the type, see [Section 2.7](#27-supported-chips).
 
 > [!IMPORTANT]
-> Check that the detected type is the chip you inserted. Some faults make a chip look like a different, smaller type. A 41256 reported as `4164 64Kx1` is defective.
+> Check that the detected type is the chip you inserted. Some faults make a chip look like a different, smaller type. A 41256 reported as `4164 64Kx1` is defective. The same applies to these cases:
+>
+> - A 4M×1 reported as `511000 1Mx1`: its address line A10 does not work. On the Multi Adapter, first check that jumper JP1 is on A10 and that the adapter is V2, the revision from December 2026 (see [Section 4](#4-multi-adapter-zipsoj)).
+> - A 41258 reported as `41256 256Kx1`: it did not respond to the static column check.
+> - A 514410 reported as `514400 1Mx4`: its write-per-bit mask does not work at all. A mask that works only in part gives `Error Write/Bit`.
 
 Some results need a closer look:
 
@@ -384,12 +388,17 @@ Both results stay until you press RESET or remove power.
 | 4164 | 64K×1 | 3 | ZIF | 2/4 ms | 1.8 s | 1, 1 |
 | 4464 | 64K×4 | 2 | ZIF | 4 ms | 5.2 s | 2, 2 |
 | 41256 | 256K×1 | 3 | ZIF, Multi Adapter (ZIP) | 4 ms | 7.5 s | 1, 2 |
-| 41257 | 256K×1 Nibble Mode | 3 | ZIF | 4 ms | see 41256 | 1, 3 |
-| 44256, 514256 | 256K×4 | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 8 ms | 3.5 s | 3, 1 |
-| 44258, 514258 | 256K×4 Static Column | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 8 ms | 3.5 s | 3, 3 |
-| 411000, 511000 | 1M×1 | 2 | ZIF, Multi Adapter (ZIP, SOJ) | 8 ms | 19.4 s | 2, 3 |
+| 41257 | 256K×1 Nibble Mode | 3 | ZIF, Multi Adapter (ZIP) | 4 ms | see 41256 | 1, 3 |
+| 41258 | 256K×1 Static Column | 3 | ZIF, Multi Adapter (ZIP) | 4 ms | see 41256 | 1, 9 |
+| 514256 | 256K×4 | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 8 ms | 3.5 s | 3, 1 |
+| 514258 | 256K×4 Static Column | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 8 ms | 3.5 s | 3, 3 |
+| 511000 | 1M×1 | 2 | ZIF, Multi Adapter (ZIP, SOJ) | 8 ms | 19.4 s | 2, 3 |
+| 514100 | 4M×1 | 2 | Multi Adapter V2 (ZIP, SOJ) | 16 ms | about 78 s | 2, 6 |
 | 514400 | 1M×4 | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 16 ms | 12.0 s | 3, 2 |
 | 514402 | 1M×4 Static Column | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 16 ms | 12.0 s | 3, 4 |
+| 514410 | 1M×4 Write per Bit | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 16 ms | 12.0 s | 3, 5 |
+| 82S16 (SRAM) | 256×1, three-state | 3 | ZIF, **rotated 180°** | none | 0.3 s | 1, 7 |
+| 82S17 (SRAM) | 256×1, open collector | 3 | ZIF, **rotated 180°** | none | 0.3 s | 1, 8 |
 | 2114 (SRAM) | 1K×4 | 2 | ZIF, **rotated 180°** | none | 0.4 s | 2, 4 |
 | 2147 (SRAM) | 4K×1 | 2 | ZIF, **rotated 180°** | none | 0.7 s | 2, 5 |
 
@@ -486,12 +495,21 @@ The Multi Adapter plugs into the main ZIF socket. It adds sockets for chips that
 | Socket on the adapter | Chips | DIP switch |
 |---|---|---|
 | SOJ, marked `514256/514400 20 Pin` | 256K×4 and 1M×4 chips in SOJ package, such as 514256, 514400 | **1** (20-pin) |
-| SOJ, marked `441000/1Mx1 18 Pin` | **411000** in SOJ package | **2** (18-pin) |
-| ZIP, at the right edge | **411000** in ZIP package | **2** (18-pin) |
-| ZIP, marked `41256 - 16Pin`, at the bottom | 41256 in ZIP package | **3** (16-pin) |
+| SOJ, marked `441000/1Mx1 18 Pin` (V1) or `411000/414000 1M/4Mx1 18 Pin` (V2) | **511000** and **514100** (4M×1) in SOJ package | **2** (18-pin) |
+| ZIP, at the right edge | **511000** and **514100** (4M×1) in ZIP package | **2** (18-pin) |
+| ZIP, marked `41256 - 16Pin`, at the bottom | 41256, 41257 and 41258 in ZIP package | **3** (16-pin) |
 
 > [!NOTE]
-> The board print says `441000/1Mx1` on the 18-pin socket. This socket is meant for the 1M×1 chip, the 411000. Chips organised as 1M×4 belong in the 20-pin SOJ socket.
+> On V1 the board print says `441000/1Mx1` on the 18-pin socket, a misprint for 411000 (see the [errata](../Schematic/SOJ_Adapter/readme.md#errata-v1)). This socket is meant for the 1M×1 chip, the 511000, and for the 4M×1, the 514100. Chips organised as 1M×4 belong in the 20-pin SOJ socket.
+
+**4M×1 chips (514100)** need adapter V2, the revision from December 2026. It connects the extra address line A10 of the 4M×1 to the tester: in the SOJ socket directly, in the ZIP socket at the right edge through the solder jumper **JP1** on the back of the adapter.
+
+| JP1 | ZIP pin 8 goes to | Use |
+|---|---|---|
+| `A10` (default, bridged) | the tester's A10 line (ZIF pin 4) | 4M×1 and 1M×1. Firmware 5.3.0 keeps this line high on a 1M×1, where the pin is TF |
+| `TF` | VCC | As on the older adapter. A 4M×1 is then only tested as a 511000 |
+
+On an older adapter (before V2), A10 of a 4M×1 is left open in the SOJ socket and tied to VCC in the ZIP socket. The tester then reports the chip as a `511000 1Mx1` or as faulty. The ZIP socket of a V1 adapter can be modified for the 4M×1, see the [erratum](../Schematic/SOJ_Adapter/readme.md#4m--1-in-the-zip-socket).
 
 ### 4.1 Using the adapter
 
@@ -516,7 +534,7 @@ The Multi Adapter plugs into the main ZIF socket. It adds sockets for chips that
 ### 4.2 Notes
 
 - A pin number in an error message is the pin number of the DIP version of the chip, not the SOJ or ZIP number.
-- Use firmware 5.2.0 or newer. Older versions can show a false `Short Pin` on a data pin (before 5.1.2) or a false `Defect or no RAM!` (5.1.2), especially with this adapter.
+- Use firmware 5.2.0 or newer. Older versions can show a false `Short Pin` on a data pin (before 5.1.2) or a false `Defect or no RAM!` (5.1.2), especially with this adapter. 4M×1 chips need firmware 5.3.0.
 - All tests and messages are the same as on the main board.
 
 ---
@@ -562,8 +580,8 @@ If you only test real 4164 chips, you can turn this off. A chip with errors then
 
 | Display | Meaning |
 |---|---|
-| `Ver:5.2.0 32`, black on white | 32K mode is on |
-| `Ver:5.2.0`, white on black | 32K mode is off |
+| `Ver:5.3.0 32`, black on white | 32K mode is on |
+| `Ver:5.3.0`, white on black | 32K mode is off |
 
 ### 5.3 Loop mode
 
@@ -571,7 +589,7 @@ In Loop mode, the test repeats until it finds an error or until you stop it. Use
 
 - The display shows the check mark, the chip name, `Run Nr.` and the number of the run.
 - In runs 1, 11, 21 and so on, the tester also checks the internal refresh counter of the chip. For about 60 seconds it refreshes the chip with CAS-before-RAS cycles only and then checks the data. The display counts down from `CBR:60`. The LED stays off, apart from a brief flicker when the display updates.
-- This refresh test exists only in Loop mode and only for chips with a refresh counter: 41256, 41257, 4464, 411000, 44256/514256 and all other 20-pin DRAMs. On other chips, no CBR countdown appears.
+- This refresh test exists only in Loop mode and only for chips with a refresh counter: 41256, 41257, 41258, 4464, 511000, 514100, 514256 and all other 20-pin DRAMs. On other chips, no CBR countdown appears.
 - The test stops on the first error, showing the error, or after 1,000,000 runs, showing the normal success code.
 - To end the loop at any other time, press RESET or unplug the tester.
 
@@ -632,7 +650,8 @@ In the table, *n* is the number of orange blinks.
 | `Error Checkerboard` | 2 red, 1 or 2 orange | Stuck cell or crosstalk. *n* is the failed pass: 1 going up, 2 going down | Chip is defective. |
 | `Error RandomData` | 2 red, 7 orange | Random data was lost or changed, often a retention fault | Chip is defective or weak. |
 | `CBR Timer fault` | 2 red, 8 orange | Refresh counter fault. Appears in Loop mode only | Chip is defective. |
-| `SRAM Error` | 4 red, *n* orange | A 2114 or 2147 failed its test. *n* = 1 or 2: control signals (`/CS`, on the 2147 `/CE`, and `/WE`). *n* = 3 to 7: memory test step | Chip is defective. |
+| `Error Write/Bit` | 2 red, 9 orange | The write-per-bit mask of a 514410 does not work as it should | Chip is defective. |
+| `SRAM Error` | 4 red, *n* orange | A 2114, 2147, 82S16 or 82S17 failed its test. *n* = 1 or 2: control signals (chip select or chip enables, and `/WE`). *n* = 3 to 7: memory test step | Chip is defective. |
 
 ### 7.3 Reading pin numbers
 
@@ -644,12 +663,12 @@ The number in a short message is the **pin of the chip**, not the pin of the ZIF
 | 18 pins | Pins 1 to 9: same. Pins 10 to 18: add 2 |
 | 20 pins | Same everywhere |
 
-In 16-pin and 20-pin mode, the display names the signal instead of the number, such as `Short Pin RAS` or `Short Pin A5`. The 18-pin mode shows numbers only, because three different pinouts share this mode. With a rotated 2114 or 2147, the number counts as if a normal 18-pin chip were inserted.
+In 16-pin and 20-pin mode, the display names the signal instead of the number, such as `Short Pin RAS` or `Short Pin A5`. The 18-pin mode shows numbers only, because three different pinouts share this mode. With a rotated SRAM (2114, 2147, 82S16, 82S17), the number or signal counts as if a normal DRAM of the same pin count were inserted.
 
 ### 7.4 Tips for reading the LED
 
 - `Addressline A0` gives 1 red and no orange blink.
-- 1 red and 9 orange can mean `Addressline A9` or `Decoder Alias R`. Only the display can tell them apart.
+- 1 red and 9 orange can mean `Addressline A9` or `Decoder Alias R`, and 1 red and 10 orange `Addressline A10` (4M×1 only) or `Decoder Alias C`. Only the display can tell them apart.
 - The LED does not tell rows and columns apart for `Addressline`.
 
 ### 7.5 Is it the chip or the tester?
@@ -670,7 +689,7 @@ A DRAM cannot be repaired, so one confirmed failure is reason enough to replace 
 |---|---|---|
 | Revision | v3.1 | v3.0 |
 | Microcontroller | ATmega328P, TQFP-32, 16 MHz crystal | ATmega328P, DIP-28, 16 MHz crystal |
-| Firmware | 5.2.0 | 5.2.0 |
+| Firmware | 5.3.0 | 5.3.0 |
 | Power connector | USB-C, power only | Micro-USB, power only |
 | Supply | 5 V, stabilised, USB source max. 1 A | 5 V, stabilised, USB source max. 1 A |
 | Fuse | resettable, 0.5 A | resettable, 0.5 A |
@@ -693,6 +712,7 @@ A DRAM cannot be repaired, so one confirmed failure is reason enough to replace 
 | Short limit | about 80 mA (+12 V), about 30 to 40 mA (−5 V) | none |
 | Fuse | resettable fuse in the +12 V path | none |
 | Status LEDs | `-5V OK`, `12V OK` | none |
+| Jumper | none | JP1, solder jumper on the back: ZIP pin 8 to A10 (default) or to VCC (V2, December 2026) |
 | Board size | 31.7 × 37.1 mm | 56.5 × 44.7 mm |
 
 ### 8.3 Test methods
@@ -704,8 +724,9 @@ A DRAM cannot be repaired, so one confirmed failure is reason enough to replace 
 | Stuck cells, crosstalk | Two checkerboard passes, ascending and descending |
 | Retention | Random data, read back after the retention time of the chip, 2 to 16 ms, normal and inverted |
 | Refresh counter | About 60 seconds of CAS-before-RAS refresh (Loop mode only) |
-| SRAM (2114, 2147) | Control signal check and March C- |
+| SRAM (2114, 2147, 82S16, 82S17) | Control signal check and March C- |
 | Access modes | Fast Page Mode, Static Column, Nibble Mode, according to the chip |
+| Write per bit (514410) | The write mask is checked on one cell when the chip is identified: each of the 15 partial masks, on a background of all 0 and of all 1 |
 
 The chip list is in [Section 2.7](#27-supported-chips). Further background on the test algorithm is in the [project README](../README.md).
 
@@ -750,10 +771,10 @@ The ZIP socket has two rows. Seen from above, with the board edge towards you, t
 
 The tester is programmed through the ICSP header. The USB connector has no data lines, and there is no bootloader, so you need an ISP programmer such as a USBasp or a T48, or an Arduino UNO used as a programmer.
 
-The firmware file is [`Software/Ram_Tester_5_2_0.hex`](../Software/Ram_Tester_5_2_0.hex). Example with a USBasp:
+The firmware file is [`Software/Ram_Tester_5_3_0.hex`](../Software/Ram_Tester_5_3_0.hex). Example with a USBasp:
 
 ```bash
-avrdude -c usbasp -p m328p -U flash:w:Ram_Tester_5_2_0.hex:i
+avrdude -c usbasp -p m328p -U flash:w:Ram_Tester_5_3_0.hex:i
 ```
 
 <img src="../Media/ICSP.jpg" width="320" alt="ICSP header pinout on the SMD board"/>

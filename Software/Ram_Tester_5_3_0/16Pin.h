@@ -6,8 +6,12 @@
 // - 4164 (64Kx1, 2ms refresh)
 // - 41256 (256Kx1, 4ms refresh)
 // - 41257 (256Kx1 Nibble Mode, 4ms refresh)
+// - 41258 (256Kx1 Static Column, e.g. HM51258, 4ms refresh; 5.3.0, patterns 4-5 in static
+//   column mode, everything else as the 41256)
 // - 4816 (16Kx1, 2ms refresh, no -5V/+12V required)
-// - 4532-L and 4532-H (half-functional 4164 variants, 32Kx1 each half)
+// - TMS4532 (-3/-4) and MSM3732 (-L/-H) (half-good 4164 variants, 32Kx1 usable)
+// - 82S16 / 82S17 (256x1 bipolar SRAM, rotated; 5.2.0 — driver and test are static in
+//   16Pin.cpp, the march is marchC_SRAM in common.cpp)
 //
 // Key features:
 // - Optimized split lookup tables for fast address setting
@@ -77,9 +81,10 @@ extern const uint8_t CAS_16PIN;  // Column Address Strobe - Analog Pin 3 / Digit
 //=======================================================================================
 // 16-PIN LOOKUP TABLES
 //=======================================================================================
-// Address translation uses SPLIT lookup tables (lut_16_low_* 32 entries +
-// lut_16_high_* 16 entries, defined file-locally in 16Pin.cpp) instead of a
-// combined 512-entry table — saves ~1.4 KB flash.
+// Address translation uses SPLIT lookup tables (lut_16_low[32], a struct array in RAM
+// with the PORTB/C/D bits of one entry side by side, + lut_16_high_b/c/d[16] in
+// PROGMEM, all defined in 16Pin.cpp) instead of a combined 512-entry table — saves
+// ~1.4 KB flash.
 
 //=======================================================================================
 // 16-PIN FUNCTION PROTOTYPES
@@ -95,11 +100,12 @@ extern const uint8_t CAS_16PIN;  // Column Address Strobe - Analog Pin 3 / Digit
  * 2. Chip type identification (4164/41256/41257/4816)
  * 3. Address line verification
  * 4. Pattern testing (checkerboard coupling 0-1 + pseudo-random 4-5)
- * 5. Retention time testing with refresh timing verification
+ * 5. Retention time testing; in loop mode every 10th run also the ~60 s CBR
+ *    refresh-counter test (41256/41257/41258)
  * 6. TMS4532/MSM3732 detection via quadrant error tracking
  *
- * The function never returns during normal operation - it ends by calling
- * testOK() for success or error() for failures, both of which loop infinitely.
+ * The function never returns: error() blinks its code forever, and so does testOK()
+ * in single mode; in loop mode testOK() returns and the test runs again.
  */
 void test_16Pin(void);
 
@@ -109,7 +115,8 @@ void test_16Pin(void);
  * Differentiates between chip types by testing address line A8:
  * - 4164/4532: 64K/32K (8 address lines, A8 not connected)
  * - 41256: 256K (9 address lines, A8 connected)
- * - 41257: 256K Nibble Mode (9 address lines, special access mode)
+ * - 41257: 256K Nibble Mode (9 address lines, special access mode; separate probe)
+ * - 41258: 256K Static Column (separate probe after the 41257 one)
  * - 4816: 16K (7 address lines effectively used)
  *
  * Sets the global 'type' variable to the detected RAM type constant.
@@ -119,13 +126,15 @@ void sense41256_16Pin(void);
 /**
  * Verify all address lines and decoders function correctly
  *
- * Tests each address bit (row and column) independently by:
- * 1. Writing different patterns to addresses that differ by one bit
- * 2. Reading back and verifying no crosstalk or stuck address lines
- * 3. Ensuring all address decoder logic works properly
+ * 1. checkAddressShorts: every address pin is driven low in turn; another one reading
+ *    low too is a short between two address lines (error 6).
+ * 2. Decoder-alias march (marchAxes with march16Pin, MATS+ over the row axis, then the
+ *    column axis): a dead or stuck A<b> trips at address 2^b ("Addressline A<b>"),
+ *    any other alias reads "Decoder Alias R/C".
  *
- * Special handling for 4532 chips where A7 (row bit 7) may not fully decode,
- * indicating a half-functional chip.
+ * Special handling for a 4164 with 32K detection on: the march result is held
+ * (marchScan) until the quadrant evaluation can tell a half-good 4532/3732 from a
+ * faulty 4164.
  */
 void checkAddressing_16Pin(void);
 
@@ -150,12 +159,13 @@ bool ram_present_16Pin(void);
  * Executes a RAS-only refresh (ROR) cycle to maintain data integrity
  * during retention testing. The ROR cycle asserts RAS with the row address
  * without asserting CAS, refreshing all columns in that row simultaneously.
+ * RAS stays LOW on return: the caller raises it (or runs page accesses first).
  *
  * @param row Row address to refresh (0-255 for 4164, 0-511 for 41256)
  */
 void rasHandling_16Pin(uint16_t row);
 
-// Write/Read functions: writeRow_16Pin / refreshRow_16Pin / checkRow_16Pin
+// Write/Read functions: writeRow_16Pin / checkRow_16Pin
 // (prototypes at the top of this header; random patterns 4-5 + retention)
 
 #endif // PIN16_H
