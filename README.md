@@ -42,7 +42,7 @@ A fast, open-source DIY RAM tester for 21 different types of vintage RAM chips u
 
 ## Supported DRAM types (speed with current firmware version)
 
-| Type | Organisation | ZIP | SOJ <sup>2)</sup> | Retention Time | Test Time | Notes |
+| Type | Organisation | ZIP | SOJ<sup>2)</sup> | Retention Time | Test Time | Notes |
 |------|--------------|-----|-------------------|----------------|-----------|-------|
 | 4027 | 4 K × 1 | – | – | 2ms | 0.2s | Needs the [4116 adapter board](Schematic/4116) |
 | 4816 | 16 K × 1 | – | – | 2ms | 0.7s | 5V, goes straight into the ZIF socket |
@@ -61,7 +61,7 @@ A fast, open-source DIY RAM tester for 21 different types of vintage RAM chips u
 | 514400 | 1 M × 4 | on board | ✓ | 16ms | 12s | |
 | 514402 | 1 M × 4 | on board | ✓ | 16ms | 12s | Static Column |
 | 514410 | 1 M × 4 | on board | ✓ | 16ms | 12s | Write per Bit. The mask is checked when the chip is identified. New in 5.3.0 |
-| 514100 | 4 M × 1 | adapter<sup>3)</sup> | ✓ V2 | 16ms | 74s | SOJ or ZIP only. New in 5.3.0 |
+| 514100 | 4 M × 1 | adapter<sup>3)</sup> | V2 | 16ms | 74s | SOJ or ZIP only. New in 5.3.0 |
 
 <sup>1)</sup> Half-good 4164 chips sold as 32K × 1. Enabled by default since firmware 4.2.3. See [32K documentation](Docs/32K-Option) for details.<br/>
 <sup>2)</sup> The 1M × 1 and 4M × 1 ZIP pinout differs from the 256K × 4 / 1M × 4 ZIP pinout, so 511000 and 514100 ZIP chips cannot be tested in the on-board ZIP socket. The separate ZIP/SOJ adapter provides the matching ZIP sockets for 1M × 1, 4M × 1 and 256K × 1 (41256, 41257, 41258), plus two SOJ sockets: 20-pin for 256K × 4 and 1M × 4, 18-pin for 1M × 1 and 4M × 1.<br/>
