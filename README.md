@@ -75,7 +75,7 @@ Which manufacturer part numbers match each type is listed in the [compatibility 
 
 | Capacity | DIP | Test Time |
 |----------|-----|-----------|
-| 256 × 1 | 82S16, 82S17 sup>1)</sup> <sup>3)</sup> | 0.3 s |
+| 256 × 1 | 82S16, 82S17<sup>1)</sup> <sup>3)</sup> | 0.3 s |
 | 1 K × 4 | 2114<sup>1)</sup> | 0.4 s |
 | 4 K × 1 | 2147<sup>1)</sup> <sup>2)</sup> | 0.7 s |
 
