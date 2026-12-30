@@ -44,24 +44,24 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 21 unterschiedliche Vi
 
 | Typ | Organisation | ZIP | SOJ <sup>2)</sup> | Retention Time | Testdauer | Bemerkung |
 |-----|--------------|-----|-------------------|----------------|-----------|-----------|
-| 4027 | 4 K × 1 | – | – | 2 ms | 0.2 s | Benötigt das [4116-Adapterboard](Schematic/4116) |
-| 4816 | 16 K × 1 | – | – | 2 ms | 0.7 s | Nur 5V, kommt direkt in den ZIF-Sockel |
-| 4116 | 16 K × 1 | – | – | 2 ms | 0.5 s | Benötigt das [4116-Adapterboard](Schematic/4116) |
-| 4416 | 16 K × 4 | – | – | 4 ms | 1.7 s | |
-| 3732 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Halb-guter 4164 (OKI MSM3732)<sup>1)</sup> |
-| 4532 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Halb-guter 4164 (TI TMS4532)<sup>1)</sup> |
-| 4164 | 64 K × 1 | – | – | 2/4 ms | 1.8 s | |
-| 4464 | 64 K × 4 | – | – | 4 ms | 5.2 s | |
-| 41256 | 256 K × 1 | Adapter<sup>2)</sup> | – | 4 ms | 7.5 s | |
-| 41257 | 256 K × 1 | Adapter<sup>2)</sup> | – | 4 ms | ~7.5 s | Nibble Mode |
-| 41258 | 256 K × 1 | Adapter<sup>2)</sup> | – | 4 ms | ~7.5 s | Static Column. Neu in 5.3.0 |
-| 514256 | 256 K × 4 | auf Platine | ✓ | 8 ms | 3.5 s | |
-| 514258 | 256 K × 4 | auf Platine | ✓ | 8 ms | 3.5 s | Static Column |
-| 511000 | 1 M × 1 | Adapter<sup>2)</sup> | ✓ | 8 ms | 19.4 s | |
-| 514400 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | |
-| 514402 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | Static Column |
-| 514410 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | Write per Bit. Die Maske wird bei der Erkennung geprüft. Neu in 5.3.0 |
-| 514100 | 4 M × 1 | Adapter V2<sup>3)</sup> | ✓ nur V2 | 16 ms | 74 s | Nur SOJ oder ZIP. Neu in 5.3.0 |
+| 4027 | 4 K × 1 | – | – | 2ms | 0.2s | Benötigt das [4116-Adapterboard](Schematic/4116) |
+| 4816 | 16 K × 1 | – | – | 2ms | 0.7s | Nur 5V, kommt direkt in den ZIF-Sockel |
+| 4116 | 16 K × 1 | – | – | 2ms | 0.5s | Benötigt das [4116-Adapterboard](Schematic/4116) |
+| 4416 | 16 K × 4 | – | – | 4ms | 1.7s | |
+| 3732 | 32 K × 1 | – | – | 2/4ms | 1.8s | Halb-guter 4164 (OKI MSM3732)<sup>1)</sup> |
+| 4532 | 32 K × 1 | – | – | 2/4ms | 1.8s | Halb-guter 4164 (TI TMS4532)<sup>1)</sup> |
+| 4164 | 64 K × 1 | – | – | 2/4ms | 1.8s | |
+| 4464 | 64 K × 4 | – | – | 4ms | 5.2s | |
+| 41256 | 256 K × 1 | Adapter<sup>2)</sup> | – | 4ms | 7.5s | |
+| 41257 | 256 K × 1 | Adapter<sup>2)</sup> | – | 4ms | ~7.5s | Nibble Mode |
+| 41258 | 256 K × 1 | Adapter<sup>2)</sup> | – | 4ms | ~7.5s | Static Column. Neu in 5.3.0 |
+| 514256 | 256 K × 4 | integriert | ✓ | 8ms | 3.5s | |
+| 514258 | 256 K × 4 | integriert | ✓ | 8ms | 3.5s | Static Column |
+| 511000 | 1 M × 1 | Adapter<sup>2)</sup> | ✓ | 8ms | 19.4s | |
+| 514400 | 1 M × 4 | integriert | ✓ | 16ms | 12s | |
+| 514402 | 1 M × 4 | integriert | ✓ | 16ms | 12s | Static Column |
+| 514410 | 1 M × 4 | integriert | ✓ | 16ms | 12s | Write per Bit. Die Maske wird bei der Erkennung geprüft. Neu in 5.3.0 |
+| 514100 | 4 M × 1 | Adapter<sup>3)</sup> | ✓ V2 | 16ms | 74s | Nur SOJ oder ZIP. Neu in 5.3.0 |
 
 <sup>1)</sup> Halb-gute 4164-Chips, verkauft als 32K × 1. Seit Firmware 4.2.3 standardmässig aktiviert. Details siehe [32K-Dokumentation](Docs/32K-Option).<br/>
 <sup>2)</sup> Das ZIP-Pinout der 1M × 1 und 4M × 1 unterscheidet sich vom ZIP-Pinout der 256K × 4 / 1M × 4, deshalb können 511000 und 514100 im ZIP-Gehäuse nicht im ZIP-Sockel auf der Platine getestet werden. Der separate ZIP/SOJ-Adapter bietet die passenden ZIP-Sockel für 1M × 1, 4M × 1 und 256K × 1 (41256, 41257, 41258) sowie zwei SOJ-Sockel: 20-polig für 256K × 4 und 1M × 4, 18-polig für 1M × 1 und 4M × 1.<br/>
