@@ -44,24 +44,24 @@ A fast, open-source DIY RAM tester for 21 different types of vintage RAM chips u
 
 | Type | Organisation | ZIP | SOJ <sup>2)</sup> | Retention Time | Test Time | Notes |
 |------|--------------|-----|-------------------|----------------|-----------|-------|
-| 4027 | 4 K × 1 | – | – | 2 ms | 0.2 s | Needs the [4116 adapter board](Schematic/4116) |
-| 4816 | 16 K × 1 | – | – | 2 ms | 0.7 s | 5V, goes straight into the ZIF socket |
-| 4116 | 16 K × 1 | – | – | 2 ms | 0.5 s | Needs the [4116 adapter board](Schematic/4116) |
-| 4416 | 16 K × 4 | – | – | 4 ms | 1.7 s | |
-| 3732 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Half-good 4164 (OKI MSM3732)<sup>1)</sup> |
-| 4532 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Half-good 4164 (TI TMS4532)<sup>1)</sup> |
-| 4164 | 64 K × 1 | – | – | 2/4 ms | 1.8 s | |
-| 4464 | 64 K × 4 | – | – | 4 ms | 5.2 s | |
-| 41256 | 256 K × 1 | adapter<sup>2)</sup> | – | 4 ms | 7.5 s | |
-| 41257 | 256 K × 1 | adapter<sup>2)</sup> | – | 4 ms | ~7.5 s | Nibble Mode |
-| 41258 | 256 K × 1 | adapter<sup>2)</sup> | – | 4 ms | ~7.5 s | Static Column. New in 5.3.0 |
-| 514256 | 256 K × 4 | on board | ✓ | 8 ms | 3.5 s | |
-| 514258 | 256 K × 4 | on board | ✓ | 8 ms | 3.5 s | Static Column |
-| 511000 | 1 M × 1 | adapter<sup>2)</sup> | ✓ | 8 ms | 19.4 s | |
-| 514400 | 1 M × 4 | on board | ✓ | 16 ms | 12.0 s | |
-| 514402 | 1 M × 4 | on board | ✓ | 16 ms | 12.0 s | Static Column |
-| 514410 | 1 M × 4 | on board | ✓ | 16 ms | 12.0 s | Write per Bit. The mask is checked when the chip is identified. New in 5.3.0 |
-| 514100 | 4 M × 1 | adapter V2<sup>3)</sup> | ✓ V2 only | 16 ms | 74 s | SOJ or ZIP only. New in 5.3.0 |
+| 4027 | 4 K × 1 | – | – | 2ms | 0.2s | Needs the [4116 adapter board](Schematic/4116) |
+| 4816 | 16 K × 1 | – | – | 2ms | 0.7s | 5V, goes straight into the ZIF socket |
+| 4116 | 16 K × 1 | – | – | 2ms | 0.5s | Needs the [4116 adapter board](Schematic/4116) |
+| 4416 | 16 K × 4 | – | – | 4ms | 1.7s | |
+| 3732 | 32 K × 1 | – | – | 2/4ms | 1.8s | Half-good 4164 (OKI MSM3732)<sup>1)</sup> |
+| 4532 | 32 K × 1 | – | – | 2/4ms | 1.8s | Half-good 4164 (TI TMS4532)<sup>1)</sup> |
+| 4164 | 64 K × 1 | – | – | 2/4ms | 1.8s | |
+| 4464 | 64 K × 4 | – | – | 4ms | 5.2s | |
+| 41256 | 256 K × 1 | adapter<sup>2)</sup> | – | 4ms | 7.5s | |
+| 41257 | 256 K × 1 | adapter<sup>2)</sup> | – | 4ms | ~7.5s | Nibble Mode |
+| 41258 | 256 K × 1 | adapter<sup>2)</sup> | – | 4ms | ~7.5s | Static Column. New in 5.3.0 |
+| 514256 | 256 K × 4 | on board | ✓ | 8ms | 3.5s | |
+| 514258 | 256 K × 4 | on board | ✓ | 8ms | 3.5s | Static Column |
+| 511000 | 1 M × 1 | adapter<sup>2)</sup> | ✓ | 8ms | 19.4s | |
+| 514400 | 1 M × 4 | on board | ✓ | 16ms | 12s | |
+| 514402 | 1 M × 4 | on board | ✓ | 16ms | 12s | Static Column |
+| 514410 | 1 M × 4 | on board | ✓ | 16ms | 12s | Write per Bit. The mask is checked when the chip is identified. New in 5.3.0 |
+| 514100 | 4 M × 1 | adapter<sup>3)</sup> | ✓ V2 only | 16ms | 74s | SOJ or ZIP only. New in 5.3.0 |
 
 <sup>1)</sup> Half-good 4164 chips sold as 32K × 1. Enabled by default since firmware 4.2.3. See [32K documentation](Docs/32K-Option) for details.<br/>
 <sup>2)</sup> The 1M × 1 and 4M × 1 ZIP pinout differs from the 256K × 4 / 1M × 4 ZIP pinout, so 511000 and 514100 ZIP chips cannot be tested in the on-board ZIP socket. The separate ZIP/SOJ adapter provides the matching ZIP sockets for 1M × 1, 4M × 1 and 256K × 1 (41256, 41257, 41258), plus two SOJ sockets: 20-pin for 256K × 4 and 1M × 4, 18-pin for 1M × 1 and 4M × 1.<br/>
