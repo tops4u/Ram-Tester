@@ -44,24 +44,24 @@ A fast, open-source DIY RAM tester for 21 different types of vintage RAM chips u
 
 | Type | Organisation | ZIP | SOJ <sup>2)</sup> | Retention Time | Test Time | Notes |
 |------|--------------|-----|-------------------|----------------|-----------|-------|
-| 4027 | 4 K × 1 | – | – | 2 ms | 0.2 s | Needs the [4116 adapter board](Schematic/4116) for −5 V / +12 V |
-| 4816 | 16 K × 1 | – | – | 2 ms | 0.7 s | 5 V only, goes straight into the ZIF socket |
-| 4116 | 16 K × 1 | – | – | 2 ms | 0.5 s | Needs the [4116 adapter board](Schematic/4116) for −5 V / +12 V |
+| 4027 | 4 K × 1 | – | – | 2 ms | 0.2 s | Needs the [4116 adapter board](Schematic/4116) |
+| 4816 | 16 K × 1 | – | – | 2 ms | 0.7 s | 5V, goes straight into the ZIF socket |
+| 4116 | 16 K × 1 | – | – | 2 ms | 0.5 s | Needs the [4116 adapter board](Schematic/4116) |
 | 4416 | 16 K × 4 | – | – | 4 ms | 1.7 s | |
-| 3732 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Half-good 4164 (OKI MSM3732) <sup>1)</sup> |
-| 4532 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Half-good 4164 (TI TMS4532) <sup>1)</sup> |
+| 3732 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Half-good 4164 (OKI MSM3732)<sup>1)</sup> |
+| 4532 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Half-good 4164 (TI TMS4532)<sup>1)</sup> |
 | 4164 | 64 K × 1 | – | – | 2/4 ms | 1.8 s | |
 | 4464 | 64 K × 4 | – | – | 4 ms | 5.2 s | |
-| 41256 | 256 K × 1 | adapter <sup>2)</sup> | – | 4 ms | 7.5 s | |
-| 41257 | 256 K × 1 | adapter <sup>2)</sup> | – | 4 ms | ~7.5 s | Nibble Mode |
-| 41258 | 256 K × 1 | adapter <sup>2)</sup> | – | 4 ms | ~7.5 s | Static Column. New in 5.3.0 |
+| 41256 | 256 K × 1 | adapter<sup>2)</sup> | – | 4 ms | 7.5 s | |
+| 41257 | 256 K × 1 | adapter<sup>2)</sup> | – | 4 ms | ~7.5 s | Nibble Mode |
+| 41258 | 256 K × 1 | adapter<sup>2)</sup> | – | 4 ms | ~7.5 s | Static Column. New in 5.3.0 |
 | 514256 | 256 K × 4 | on board | ✓ | 8 ms | 3.5 s | |
 | 514258 | 256 K × 4 | on board | ✓ | 8 ms | 3.5 s | Static Column |
-| 511000 | 1 M × 1 | adapter <sup>2)</sup> | ✓ | 8 ms | 19.4 s | |
+| 511000 | 1 M × 1 | adapter<sup>2)</sup> | ✓ | 8 ms | 19.4 s | |
 | 514400 | 1 M × 4 | on board | ✓ | 16 ms | 12.0 s | |
 | 514402 | 1 M × 4 | on board | ✓ | 16 ms | 12.0 s | Static Column |
-| 514410 | 1 M × 4 | on board | ✓ | 16 ms | 12.0 s | Write per Bit. The mask is checked when the chip is identified, display "514410 1Mx4-WPB". New in 5.3.0 |
-| 514100 | 4 M × 1 | adapter V2 <sup>3)</sup> | ✓ V2 only | 16 ms | 74 s | SOJ or ZIP only. New in 5.3.0 |
+| 514410 | 1 M × 4 | on board | ✓ | 16 ms | 12.0 s | Write per Bit. The mask is checked when the chip is identified. New in 5.3.0 |
+| 514100 | 4 M × 1 | adapter V2<sup>3)</sup> | ✓ V2 only | 16 ms | 74 s | SOJ or ZIP only. New in 5.3.0 |
 
 <sup>1)</sup> Half-good 4164 chips sold as 32K × 1. Enabled by default since firmware 4.2.3. See [32K documentation](Docs/32K-Option) for details.<br/>
 <sup>2)</sup> The 1M × 1 and 4M × 1 ZIP pinout differs from the 256K × 4 / 1M × 4 ZIP pinout, so 511000 and 514100 ZIP chips cannot be tested in the on-board ZIP socket. The separate ZIP/SOJ adapter provides the matching ZIP sockets for 1M × 1, 4M × 1 and 256K × 1 (41256, 41257, 41258), plus two SOJ sockets: 20-pin for 256K × 4 and 1M × 4, 18-pin for 1M × 1 and 4M × 1.<br/>
@@ -75,9 +75,9 @@ Which manufacturer part numbers match each type is listed in the [compatibility 
 
 | Capacity | DIP | Test Time |
 |----------|-----|-----------|
-| 256 × 1 | 82S16, 82S17 <sup>1)</sup> <sup>3)</sup> | 0.3 s |
-| 1 K × 4 | 2114 <sup>1)</sup> | 0.4 s |
-| 4 K × 1 | 2147 <sup>1)</sup> <sup>2)</sup> | 0.7 s |
+| 256 × 1 | 82S16, 82S17 sup>1)</sup> <sup>3)</sup> | 0.3 s |
+| 1 K × 4 | 2114<sup>1)</sup> | 0.4 s |
+| 4 K × 1 | 2147<sup>1)</sup> <sup>2)</sup> | 0.7 s |
 
 <sup>1)</sup> **WARNING:** SRAMs need to be inserted 180° rotated: 2114 and 2147 with pin 10, 82S16 and 82S17 with pin 9 of the SRAM on the ZIF Pin 1 marking.<br/>
 <sup>2)</sup> 4K × 1 static RAM with separate data in and data out (2147, 2147H and pin-compatible types, see the [compatibility reference](compatibility.md)). Supported since firmware 5.2.0.<br/>
