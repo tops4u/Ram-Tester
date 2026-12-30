@@ -1,11 +1,11 @@
 # Ram-Tester
-**Schneller Open-Source-DIY-Tester für 18 unterschiedliche Vintage-DRAM/SRAM** — erkennt den
+**Schneller Open-Source-DIY-Tester für 21 unterschiedliche Vintage-DRAM/SRAM** — erkennt den
 Chiptyp automatisch, führt alle Tests durch und liefert in Sekunden ein klares Gut/Schlecht.
 
-[GPL v3] [Firmware 5.2.0] · C64 · Amiga · Atari 8-bit · Atari ST · Apple II · Spectrum viele andere 
+[GPL v3] [Firmware 5.3.0] · C64 · Amiga · Atari 8-bit · Atari ST · Apple II · Spectrum viele andere 
 
 ## Worum es geht
-Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 18 unterschiedliche Vintage-RAM-Chips aus C64, Amiga, Atari und anderen Retro-Computern. Er basiert auf einem ATmega328P mit 16 MHz auf einer eigenen Platine, testet Speicher gründlich in wenigen Sekunden und unterstützt eine breite Palette von Chiptypen, optional mit OLED-Anzeige.
+Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 21 unterschiedliche Vintage-RAM-Chips aus C64, Amiga, Atari und anderen Retro-Computern. Er basiert auf einem ATmega328P mit 16 MHz auf einer eigenen Platine, testet Speicher gründlich in wenigen Sekunden und unterstützt eine breite Palette von Chiptypen, optional mit OLED-Anzeige.
 
 <img src="https://raw.githubusercontent.com/tops4u/Ram-Tester/refs/heads/main/Media/IMGP7463 (1).jpeg" width="400px" align="center"/><br/>
 
@@ -21,7 +21,7 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 18 unterschiedliche Vi
 ## Warum dieser Tester?
 - **Kein Chip-Wissen nötig** – Pinanzahl per DIP-Schalter einstellen — der Tester erkennt den Chiptyp selbst und führt alle Tests automatisch aus. Keine Algorithmen auswählen, keinen passenden Sockel suchen, keine Menüs, kein Nachschlagen im Datenblatt. Chip nehmen, einstecken, Ergebnis ablesen.
 - **Schnell** – Kompletter Test eines 41256 in unter 8 Sekunden. Ein ganzes Tray voller Chips ist in Minuten durchgetestet.
-- **Gründlich** – Wo andere Tester eine Wahl zwischen Testmodi verlangen, führt dieser alle aus: March-B-Adressdecodertest, Speichermuster, Crosstalk, Retention Time, CAS-before-RAS-Refresh, Fast Page Mode, Static Column Mode, Kurzschlusserkennung (VCC, GND und zwischen Adressleitungen).
+- **Gründlich** – Wo andere Tester eine Wahl zwischen Testmodi verlangen, führt dieser alle aus: March-B-Adressdecodertest, Speichermuster, Crosstalk, Retention Time, CAS-before-RAS-Refresh, Fast Page Mode, Static Column Mode, Write-per-Bit-Maske, Kurzschlusserkennung (VCC, GND und zwischen Adressleitungen).
 - **Praxisnah** – Kaputt ist kaputt. Das Ergebnis ist ein klares Gut/Schlecht, denn ein DRAM-Chip lässt sich ohnehin nicht reparieren.
 - **Sicher** – Kurzschlussschutz, Strombegrenzung durch rückstellbare Sicherung, Kurzschlusserkennung gegen VCC, GND und zwischen den Adressleitungen. Inklusive Selbsttest.
 - **Vollständig Open Source** – Hardware, Firmware, Schaltpläne. Keine Blackbox.
@@ -32,40 +32,48 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 18 unterschiedliche Vi
 | Merkmal | Nutzen |
 |---------|---------|
 | 20-poliger ZIP-Sockel auf der Platine | Direkter Test von 256K × 4 und 1M × 4 ZIP-DRAMs ohne Adapter |
-| Optionaler ZIP/SOJ-Adapter | Ergänzt 1M × 1 ZIP und 41256 ZIP sowie SOJ-Sockel für 18- und 20-polige SOJ-RAMs <sup>1)</sup> |
+| Optionaler ZIP/SOJ-Adapter | Ergänzt 1M × 1, 4M × 1 und 256K × 1 (41256, 41257, 41258) ZIP sowie SOJ-Sockel für 18- und 20-polige SOJ-RAMs <sup>1)</sup> |
 | Optionales OLED-Display oder LED-Blinkcodes | Ausführliche Textausgabe oder minimaler Hardwareaufwand |
 | Selbsttest-Modus | Prüft die Hardware auf Defekte wie Kurzschlüsse oder schlechte Lötstellen |
 
-<sup>1)</sup> Das ZIP-Pinout der 1M × 1 unterscheidet sich vom ZIP-Pinout der 256K × 4 / 1M × 4, deshalb können diese Chips nicht im ZIP-Sockel auf der Platine getestet werden. Siehe [Unterstützte DRAM-Typen](#unterstützte-dram-typen-geschwindigkeit-mit-aktueller-firmware).
+<sup>1)</sup> Das ZIP-Pinout der 1M × 1 und 4M × 1 unterscheidet sich vom ZIP-Pinout der 256K × 4 / 1M × 4, deshalb können diese Chips nicht im ZIP-Sockel auf der Platine getestet werden. 4M × 1 brauchen den Adapter V2 (Revision vom Dezember 2026, mit Jumper JP1). Siehe [Unterstützte DRAM-Typen](#unterstützte-dram-typen-geschwindigkeit-mit-aktueller-firmware).
 
 ---
 
 ## Unterstützte DRAM-Typen (Geschwindigkeit mit aktueller Firmware)
 
-| Kapazität | DIP | 20-pol. ZIP | Static Column | Nibble Mode | Retention Time | Testdauer |
-|----------|-----|------------|---------------|-------------|----------------|-----------|
-| 4 K × 1 | 4027 <sup>1)</sup> | – | – | – | 2 ms | 0.2 s |
-| 16 K × 1 | 4816 | – | – | – | 2 ms | 0.7 s |
-| 16 K × 1 | 4116 <sup>1)</sup> | – | – | – | 2 ms | 0.5 s |
-| 16 K × 4 | 4416 | – | – | – | 4 ms | 1.7 s |
-| 32 K × 1 | 3732 <sup>2)</sup> | – | – | – | 2/4 ms | 1.8 s |
-| 32 K × 1 | 4532 <sup>2)</sup> | – | – | – | 2/4 ms | 1.8 s |
-| 64 K × 1 | 4164 | – | – | – | 2/4 ms | 1.8 s |
-| 64 K × 4 | 4464 | – | – | – | 4 ms | 5.2 s |
-| 256 K × 1 | 41256 | Adapter <sup>3)</sup> | – | 41257 | 4 ms | 7.5 s |
-| 256 K × 4 | 44256 | auf Platine | 44258 | – | 8 ms | 3.5 s |
-| 1 M × 1 | 411000 / 511000 | Adapter <sup>3)</sup> | – | – | 8 ms | 19.4 s |
-| 1 M × 4 | 514400 | auf Platine | 514402 | – | 16 ms | 12.0 s |
+| Typ | Organisation | ZIP | SOJ <sup>2)</sup> | Retention Time | Testdauer | Bemerkung |
+|-----|--------------|-----|-------------------|----------------|-----------|-----------|
+| 4027 | 4 K × 1 | – | – | 2 ms | 0.2 s | Benötigt das [4116-Adapterboard](Schematic/4116) für −5 V / +12 V |
+| 4816 | 16 K × 1 | – | – | 2 ms | 0.7 s | Nur 5 V, kommt direkt in den ZIF-Sockel |
+| 4116 | 16 K × 1 | – | – | 2 ms | 0.5 s | Benötigt das [4116-Adapterboard](Schematic/4116) für −5 V / +12 V |
+| 4416 | 16 K × 4 | – | – | 4 ms | 1.7 s | |
+| 3732 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Halb-guter 4164 (OKI MSM3732) <sup>1)</sup> |
+| 4532 | 32 K × 1 | – | – | 2/4 ms | 1.8 s | Halb-guter 4164 (TI TMS4532) <sup>1)</sup> |
+| 4164 | 64 K × 1 | – | – | 2/4 ms | 1.8 s | |
+| 4464 | 64 K × 4 | – | – | 4 ms | 5.2 s | |
+| 41256 | 256 K × 1 | Adapter <sup>2)</sup> | – | 4 ms | 7.5 s | |
+| 41257 | 256 K × 1 | Adapter <sup>2)</sup> | – | 4 ms | ~7.5 s | Nibble Mode |
+| 41258 | 256 K × 1 | Adapter <sup>2)</sup> | – | 4 ms | ~7.5 s | Static Column. Neu in 5.3.0 |
+| 514256 | 256 K × 4 | auf Platine | ✓ | 8 ms | 3.5 s | |
+| 514258 | 256 K × 4 | auf Platine | ✓ | 8 ms | 3.5 s | Static Column |
+| 511000 | 1 M × 1 | Adapter <sup>2)</sup> | ✓ | 8 ms | 19.4 s | |
+| 514400 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | |
+| 514402 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | Static Column |
+| 514410 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | Write per Bit. Die Maske wird bei der Erkennung geprüft, Anzeige „514410 1Mx4-WPB“. Neu in 5.3.0 |
+| 514100 | 4 M × 1 | Adapter V2 <sup>3)</sup> | ✓ nur V2 | 16 ms | 74 s | Nur SOJ oder ZIP. Neu in 5.3.0 |
 
-<sup>1)</sup> Benötigt das [4116-Adapterboard](Schematic/4116).<br/>
-<sup>2)</sup> Halb-gute 4164-Chips, verkauft als 32K × 1 (OKI MSM3732 / TI TMS4532). Seit Firmware 4.2.3 standardmässig aktiviert. Details siehe [32K-Dokumentation](Docs/32K-Option).<br/>
-<sup>3)</sup> Das ZIP-Pinout der 1M × 1 unterscheidet sich vom ZIP-Pinout der 256K × 4 / 1M × 4, deshalb können 411000 / 511000 im ZIP-Gehäuse nicht im ZIP-Sockel auf der Platine getestet werden. Der separate ZIP/SOJ-Adapter bietet den passenden ZIP-Sockel für 1M × 1 und 41256 sowie zwei SOJ-Sockel für 20- und 18-polige SOJ-RAMs.
+<sup>1)</sup> Halb-gute 4164-Chips, verkauft als 32K × 1. Seit Firmware 4.2.3 standardmässig aktiviert. Details siehe [32K-Dokumentation](Docs/32K-Option).<br/>
+<sup>2)</sup> Das ZIP-Pinout der 1M × 1 und 4M × 1 unterscheidet sich vom ZIP-Pinout der 256K × 4 / 1M × 4, deshalb können 511000 und 514100 im ZIP-Gehäuse nicht im ZIP-Sockel auf der Platine getestet werden. Der separate ZIP/SOJ-Adapter bietet die passenden ZIP-Sockel für 1M × 1, 4M × 1 und 256K × 1 (41256, 41257, 41258) sowie zwei SOJ-Sockel: 20-polig für 256K × 4 und 1M × 4, 18-polig für 1M × 1 und 4M × 1.<br/>
+<sup>3)</sup> V2 = Revision des ZIP/SOJ-Adapters vom Dezember 2026 mit Jumper JP1 auf A10. Ältere Adapter führen A10 eines 4M × 1 nicht zum Tester. Den ZIP-Sockel eines V1-Adapters kann man umbauen, siehe [Erratum](Schematic/SOJ_Adapter/readme.md#4m--1-in-the-zip-socket).
 
-**Static Column** bedeutet, dass das RAM Spaltenwechsel zulässt, während CAS auf Low bleibt — schneller als der normale Page Mode. **Nibble Mode** liefert vier aufeinanderfolgende Bits aus einer einzigen Spaltenadresse.
+Welche Herstellerbezeichnungen zu welchem Typ gehören, steht in der [Kompatibilitätsliste](compatibility.md).
+
+**Static Column** bedeutet, dass das RAM Spaltenwechsel zulässt, während CAS auf Low bleibt — schneller als der normale Page Mode. **Nibble Mode** liefert vier aufeinanderfolgende Bits aus einer einzigen Spaltenadresse. **Write per Bit** bedeutet, dass ein Schreibzugriff nur ausgewählte der vier Bits ändert; die Maske wird zu Beginn des Zyklus angelegt.
 
 ## Unterstützte SRAM-Typen (Geschwindigkeit mit aktueller Firmware)
 
-|| Kapazität | DIP | Testdauer |
+| Kapazität | DIP | Testdauer |
 |----------|-----|-----------|
 | 256 × 1 | 82S16, 82S17 <sup>1)</sup> <sup>3)</sup> | 0.3 s |
 | 1 K × 4 | 2114 <sup>1)</sup> | 0.4 s |
@@ -79,7 +87,7 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 18 unterschiedliche Vi
 
 ## Testablauf
 
-1. Chip einsetzen (16, 18 oder 20 Pins, DIP oder ZIP). 1M × 1 ZIP, 41256 ZIP und SOJ-Chips kommen in den ZIP/SOJ-Adapter.
+1. Chip einsetzen (16, 18 oder 20 Pins, DIP oder ZIP). 1M × 1 und 4M × 1 im ZIP-Gehäuse, 41256 ZIP und SOJ-Chips kommen in den ZIP/SOJ-Adapter.
 2. DIP-Schalter auf die Pinanzahl des RAMs einstellen. Die Schalterstellungen stehen in der [Bedienungsanleitung](Docs).
 3. USB-Netzteil anschliessen (oder RESET drücken, falls bereits eingeschaltet).
 4. Ergebnis ablesen
@@ -98,7 +106,7 @@ Ein kurzes YouTube-Video zeigt den Tester im Einsatz. <br/>
 4. Hängende Zellen und Crosstalk — bidirektionale Schachbrettmuster
 5. Zufallsmuster kombiniert mit Retention-Time-Prüfung
 6. Funktion des CAS-before-RAS-Refreshzählers (sofern vom RAM unterstützt)
-7. Alle obigen Tests verwenden den passenden Zugriffsmodus des Chips: Fast Page Mode, Static Column oder Nibble Mode
+7. Alle obigen Tests verwenden den passenden Zugriffsmodus des Chips: Fast Page Mode, Static Column oder Nibble Mode. Beim 514410 wird zusätzlich die Write-per-Bit-Maske geprüft
 
 ### Testalgorithmus und March-B
 Der Tester kombiniert eine March-B-Sequenz mit chipspezifischen Stresstests.
@@ -107,7 +115,7 @@ Der Tester kombiniert eine March-B-Sequenz mit chipspezifischen Stresstests.
 
 **Warum kein vollständiger March-B auf Zellebene?** Für die in der Praxis relevanten Fehlerklassen bietet die obige Kombination eine vergleichbare Abdeckung und ergänzt, was ein vollständiger March-B auslässt:
 
-- **Zugriffsmodi:** Ein klassischer March-B greift auf jede Zelle einzeln zu (direkter Einzelzellzugriff). Er prüft nicht den vollen Funktionsumfang eines RAM-Chips wie Fast Page Mode, Static Column, Nibble Mode oder CAS-before-RAS-Refresh. Dieser Tester prüft jede Funktion, die der Chip unterstützt.
+- **Zugriffsmodi:** Ein klassischer March-B greift auf jede Zelle einzeln zu (direkter Einzelzellzugriff). Er prüft nicht den vollen Funktionsumfang eines RAM-Chips wie Fast Page Mode, Static Column, Nibble Mode, Write per Bit oder CAS-before-RAS-Refresh. Dieser Tester prüft jede Funktion, die der Chip unterstützt.
 - **Retention:** March-B arbeitet im Mikrosekundenbereich pro Zugriff und kann daher keine Chips mit schwacher Retention erkennen, die auf dem Papier bestehen, unter realem Refresh-Timing aber versagen — und genau dort treten die meisten alterungsbedingten Ausfälle auf. Die Abdeckung auf Zellebene kommt hier von bidirektionalen Schachbrettmustern und Zufallsmustern in Kombination mit realen Retention-Wartezeiten.
 - **Testdauer:** Ein vollständiger March-B auf Zellebene ist bei grossen Chips wie 1M × 1 oder 1M × 4 auf einem ATmega328P nicht in praxistauglicher Zeit machbar. Ziel ist ein zuverlässiges Ergebnis in Sekunden, nicht in Minuten.
 
@@ -119,7 +127,7 @@ Der Tester kombiniert eine March-B-Sequenz mit chipspezifischen Stresstests.
 | Crosstalk / Kopplung | ✅ Bidirektionale Schachbrettmuster | ✅ Systematisch |
 | VCC/GND-Kurzschlusserkennung | ✅ Explizit, vor dem Test | ⚠️ Nur implizit <sup>1)</sup> |
 | Pin-zu-Pin-Kurzschlusserkennung | ⚠️ Adressleitungen explizit, andere Pins nur implizit <sup>4)</sup> | ⚠️ Nur implizit <sup>1)</sup> |
-| Zugriffsmodi | ✅ FPM, Static Column, Nibble Mode | ❌ Nur direkter Einzelzellzugriff |
+| Zugriffsmodi | ✅ FPM, Static Column, Nibble Mode, Write per Bit | ❌ Nur direkter Einzelzellzugriff |
 | CBR-Refresh | ✅ CAS-before-RAS-Test <sup>2)</sup> | ❌ Nicht abgedeckt <sup>3)</sup> |
 | Reale Retention | ✅ 2–16 ms gemäss Chipspezifikation | ❌ Nicht abgedeckt <sup>3)</sup> |
 | Testdauer auf ATmega328P | ✅ Sekunden | ❌ Bei grossen Chips nicht praktikabel |

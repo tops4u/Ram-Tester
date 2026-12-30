@@ -14,6 +14,8 @@
 // - 514258 (256Kx4 Static Column, 512 rows x 512 cols, 8ms refresh)
 // - 514400 (1Mx4, 1024 rows x 1024 cols, 16ms refresh)
 // - 514402 (1Mx4 Static Column, 1024 rows x 1024 cols, 16ms refresh)
+// - 514410 (1Mx4 write-per-bit, e.g. TC514410; 5.3.0 — tested as a 514400, the mask
+//   function once at detection by senseWPB_20Pin)
 // - 4116 (16Kx1 via adapter, 128 rows x 128 cols, 2ms refresh, -5V/+12V)
 // - 4027 (4Kx1 via adapter, 64 rows x 64 cols, 2ms refresh)
 //
@@ -29,24 +31,27 @@
 // Forward declarations
 static inline void casBeforeRasRefresh_20Pin();  // CBR (defined below; used by pass_20Pin)
 static void pass_20Pin(uint8_t patNr, bool runCBR);  // checkerboard 0-1; runCBR = 60s CBR test
+static void senseWPB_20Pin(void);  // 514410 write-per-bit check (5.3.0, out of line)
 
 
 
 /**
- * Main test function for 20-pin DRAMs (514256, 514258, 514400, 514402, 4116, 4027)
+ * Main test function for 20-pin DRAMs (514256, 514258, 514400, 514402, 514410, 4116,
+ * 4027)
  *
  * Performs complete test sequence:
  * 1. Checks for 4116/4027 adapter presence (voltage detection)
  * 2. If adapter found: Executes 4116/4027-specific tests and exits
  * 3. Otherwise: Tests standard 20-pin DRAMs (514xxx series)
  * 4. Detects RAM presence and capacity (256K vs 1M)
- * 5. Detects static column mode capability (514258/514402)
+ * 5. Detects static column mode capability (514258/514402) and write-per-bit (514410)
  * 6. Verifies address line functionality
  * 7. Runs the checkerboard passes (0-1) and pseudo-random patterns (4-5, retention)
- * 8. Performs refresh time test to verify CBR counter
- * 9. Calls testOK() on success (never returns)
+ * 8. In loop mode, every 10th run: the ~60 s CBR refresh-counter test
+ * 9. Calls testOK() on success (it returns only in loop mode)
  *
- * @note Function never returns - ends in testOK() or error()
+ * @note Function never returns: it ends in error(), or in testOK() in single mode;
+ *       loop mode repeats the test
  */
 void test_20Pin(void) {
   // Check for 4116 Adapter first
@@ -61,6 +66,7 @@ void test_20Pin(void) {
       error(0, 0);
     senseRAM_20Pin();
     senseSCRAM_20Pin();
+    senseWPB_20Pin();  // 514400 -> 514410 if the write-per-bit mask works
   }
   writeRAMType(RAM_NAME());
   configureIO_20Pin();
@@ -729,22 +735,6 @@ static uint8_t read20Pin(uint16_t row, uint16_t col) {
 //=======================================================================================
 
 /**
- * Verify all address lines (row and column) function correctly for 20-pin DRAMs
- *
- * Tests each address bit independently using walking-bit method:
- * - For each bit position b (0 to max):
- *   1. Write 0x0 to base address (all bits LOW)
- *   2. Write 0xF to peer address (only bit b HIGH)
- *   3. Read back both addresses and verify distinct values
- *   4. If values match: address line stuck or not decoded properly
- *
- * Row address test: Fixed at COL=0, walks through ROW bits
- * Column address test: Fixed at ROW=middle, walks through COL bits
- *
- * @note Calls error(bit, 1) if any address line fails
- * @note Row errors report bit 0-9, column errors report bit 16-25
- */
-/**
  * Cell accessor for the decoder-alias march (see marchAxes in common.h). Only DQ1 takes
  * part -- the march wants a clean 0/1 per address, and the other three data lines are
  * covered far better by the pattern passes than a walking bit ever was.
@@ -767,8 +757,20 @@ static uint8_t march20Pin(uint16_t r, uint16_t c, uint8_t op) {
   return 0;
 }
 
+/**
+ * Verify all address lines (row and column) function correctly for 20-pin DRAMs
+ *
+ * 1. checkAddressShorts: every address pin is driven low in turn; another one reading
+ *    low too is a short between two address lines (error 6).
+ * 2. Decoder-alias march (marchAxes with march20Pin, MATS+ over the row axis, then the
+ *    column axis): a dead or stuck A<b> trips at address 2^b ("Addressline A<b>"),
+ *    any other alias reads "Decoder Alias R/C".
+ *
+ * @note Calls error(bit, 1) for a line: row errors report bit 0-9, column errors
+ *       bit 16-25
+ */
 void checkAddressing_20Pin() {
-  checkAddressShorts(0x10, (type == T_514400 || type == T_514402) ? 0x10 : 0x00, 0xFF);
+  checkAddressShorts(0x10, (type == T_514400 || type == T_514402 || type == T_514410) ? 0x10 : 0x00, 0xFF);
 
   // Restore I/O direction: checkAddressShorts leaves address pins as inputs with pull-ups
   configureIO_20Pin();
@@ -935,21 +937,96 @@ void senseSCRAM_20Pin() {
 }
 
 //=======================================================================================
+// WRITE-PER-BIT CHECK (514410) — 5.3.0
+//=======================================================================================
+
+/**
+ * Tell a write-per-bit 1Mx4 (514410, e.g. Toshiba TC514410) from a 514400 and check its
+ * mask, on cell (0,0). TC514410 datasheet: with /WE (pin WB/WE) LOW as RAS falls, the
+ * levels on IO1-IO4 at that edge are a write mask for this RAS cycle -- an IO held HIGH
+ * is written, one held LOW is not (setup 0 ns, hold 10 ns, tWBS/tWBH and tWDS/tWDH). With
+ * /WE high at the RAS fall all four bits are written. No persistent mask. /WE low at a
+ * RAS fall with CAS LOW is the WCBR test-mode entry instead, so CAS stays high here.
+ *
+ * For background 0 and F, and every mask 0..E (F writes all bits on any part): write the
+ * background normally, write its complement with the mask armed, read back. A 514410
+ * returns bg ^ mask every time, a 514400 bg ^ F. All 30 right -> T_514410. A part that
+ * wrote (nearly) nothing with mask 0 in both backgrounds has a mask, so anything short
+ * of 30 is a broken one: "Error Write/Bit" (2 red, 9 orange). Anything else stays a
+ * 514400 -- a defective cell (0,0) is then reported by the regular test, by name. A
+ * 514410 whose mask has died completely writes like a 514400 and is indistinguishable.
+ *
+ * Every other 20-pin path keeps /WE high at each RAS fall (write20Pin, senseRAM_20Pin),
+ * so the mask is never armed there and the 514410 runs the 514400 test unchanged.
+ * Timing (counted on the binary): every RAS window <= 19 cycles (1.2 us) under cli; the
+ * mask is held >= 4 cycles after the RAS fall; the read samples 2.5 cycles (156 ns) after
+ * CAS falls with OE low. No RAS fall with CAS low. 213 us in all, once per reset.
+ */
+static void __attribute__((noinline)) senseWPB_20Pin(void) {
+  if (type != T_514400) return;
+  uint8_t wpb = 0;    // masks that wrote exactly the selected bits
+  uint8_t wlike = 0;  // backgrounds where mask 0 changed at most one bit
+  uint8_t bg = 0;
+  do {
+    for (uint8_t m = 0; m < 0x0F; m++) {
+      DDRC |= 0x0F;  // data nibble driven
+      cli();
+      // 1) background, plain write: /WE high at the RAS fall. Row 0 and column 0 share
+      //    the address, so the bus needs no change between RAS and CAS.
+      PORTC = (PORTC & 0xF0) | bg;
+      rasHandling_20Pin(0);  // A0-A9 low, RAS falls
+      WE_LOW20;
+      CAS_LOW20;
+      NOP;
+      CAS_HIGH20;
+      WE_HIGH20;
+      RAS_HIGH20;
+      // 2) masked write: mask on IO1-4 and /WE low at the RAS fall, CAS high
+      PORTC = (PORTC & 0xF0) | m;
+      WE_LOW20;
+      RAS_LOW20;  // the mask is latched here
+      NOP;        // hold (10 ns)
+      PORTC = (PORTC & 0xF0) | (bg ^ 0x0F);
+      CAS_LOW20;  // early write of the complement
+      NOP;
+      CAS_HIGH20;
+      WE_HIGH20;
+      RAS_HIGH20;
+      // 3) read back with OE low
+      PORTC &= 0xF0;
+      DDRC &= 0xF0;
+      OE_LOW20;
+      RAS_LOW20;
+      CAS_LOW20;
+      NOP;
+      NOP;
+      NOP;
+      uint8_t r = PINC & 0x0F;
+      CAS_HIGH20;
+      RAS_HIGH20;
+      OE_HIGH20;
+      sei();
+      if (r == (bg ^ m)) wpb++;
+      r ^= bg;                                   // the bits this cycle changed
+      if (!m && !(r & (r - 1))) wlike++;         // mask 0: none, or a single bit
+    }
+    bg ^= 0x0F;
+  } while (bg);
+  DDRC |= 0x0F;
+  if (wpb == 30) type = T_514410;
+  else if (wlike == 2) error(0, 9);
+}
+
+//=======================================================================================
 // CHECKERBOARD COUPLING TEST (replaces former constant patterns 0-3)
 //=======================================================================================
 //
-// The old write-all/read-all path RAS-activated (refreshed) each row only once
-// at write time; the first-written row then went unrefreshed for the ENTIRE
-// write phase (~0.1 s on 514256, ~0.5 s on 514400 — ~60x over the 8/16 ms
-// refresh spec). That latently risks FALSE failures on weak-but-in-spec cells,
-// at elevated temperature, or from die self-heating in long loop sessions.
-//
-// This checkerboard test bounds the write->read window using the SAME pipeline
-// shape as the retention path (write row N, read row N-d) but with a FIXED
-// 1-row lag and NO retention delays. The lag only guarantees the vertically
-// adjacent row is already written before the victim is read (inter-row
-// coupling coverage), keeping each cell's write->read window sub-millisecond,
-// safely inside spec.
+// pass_20Pin (below) writes every row, then reads every row back (write-all ->
+// read-all), so both vertical neighbours of a victim are written before it is read
+// (inter-row coupling). The write->read window of a row is the whole sweep, far
+// beyond the 8/16 ms refresh spec, so the sweeps keep every row alive with CBR
+// refresh: a batch of 8 catch-up CBRs after each 64-column burst
+// (cbrCatchup_20Pin), on average 1 CBR per 8 columns. No retention delays.
 //
 // Background per cell:  nibble = ((row ^ col) & 1) ? 0x5 : 0xA
 //   0xA (1010) and 0x5 (0101) are bitwise complements -> every spatial
@@ -958,9 +1035,7 @@ void senseSCRAM_20Pin() {
 //   Only col bit 0 matters for parity, and 256 is even, so the inner 8-bit
 //   column counter is correct across the column-MSB boundary.
 //
-// Two passes for direction coverage (state coupling is address-order dependent):
-//   Pass A: ascending  write, background (even,odd)=(0xA,0x5), read lag N-1.
-//   Pass B: descending write, background swapped (0x5,0xA),    read lag N+1.
+// Both passes run in ascending row order; pass 1 swaps the background (0x5,0xA).
 //
 // KNOWN LIMITATION (out of scope): pure transition / idempotent coupling faults
 // (CFin/CFid) need per-cell read-modify-write; the per-cell WE/DDRC toggle cost
@@ -1110,6 +1185,14 @@ void rasHandling_20Pin(uint16_t row) {
   RAS_LOW20;
 }
 
+// Retention read-back thunk for the shared retentionTail (patterns 4-5).
+// Re-derives is_static from the type flags and opens the row before the check
+// (checkRow_20Pin expects the row already RAS-latched).
+static void retCheck_20Pin(uint16_t row, uint8_t patNr) {
+  rasHandling_20Pin(row);
+  checkRow_20Pin(patNr, row, 3, (ramTypes[type].flags & RAM_FLAG_STATIC_COLUMN) != 0);
+}
+
 /**
  * Write random pattern and handle retention testing for a single row
  *
@@ -1123,14 +1206,6 @@ void rasHandling_20Pin(uint16_t row) {
  * @param patNr Pattern number (4-5 only)
  * @param is_static True for static column mode, false for fast page mode
  */
-// Retention read-back thunk for the shared retentionTail (patterns 4-5).
-// Re-derives is_static from the type flags and opens the row before the check
-// (checkRow_20Pin expects the row already RAS-latched).
-static void retCheck_20Pin(uint16_t row, uint8_t patNr) {
-  rasHandling_20Pin(row);
-  checkRow_20Pin(patNr, row, 3, (ramTypes[type].flags & RAM_FLAG_STATIC_COLUMN) != 0);
-}
-
 void writeRow_20Pin(uint16_t row, uint8_t patNr, boolean is_static) {
   // All control lines HIGH (idle state)
   SBI(PORTB, 0);
@@ -1280,7 +1355,7 @@ void refreshRow_20Pin(uint16_t row) {
  * Only called for random patterns during retention testing (read-back after aging).
  * Constant-data / coupling coverage is provided by pass_20Pin() (checkerboard 0-1).
  *
- * @param patNr Pattern number (always 4, used for error reporting)
+ * @param patNr Pattern number (4 or 5, used for error reporting)
  * @param row Row address being tested
  * @param errNr Error code to report if check fails
  * @param is_static True for static column mode, false for fast page mode

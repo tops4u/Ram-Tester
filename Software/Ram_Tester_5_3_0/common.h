@@ -1,10 +1,6 @@
 // common.h - Common definitions and functions for RAM Tester
 //=======================================================================================
 
-// ---- COMMENT THE FOLLOWING LINE TO DISABLE DISPLAY SUPPORT AND SPEED UP THE TESTER ------
-#define OLED
-// -----------------------------------------------------------------------------------------
-
 #ifndef COMMON_H
 #define COMMON_H
 
@@ -12,9 +8,8 @@
 #include <avr/pgmspace.h>
 
 // Version String
-#define VERSION_STR "5.2.0"
+#define VERSION_STR "5.3.0"
 
-#ifdef OLED
 #include "src/U8g2/U8g2lib.h"
 // Always 2-page buffer mode: 256 byte RAM, 4 passes per refresh.
 // (The 1-page variant is no longer carried since we ship our own stripped u8g2.)
@@ -105,7 +100,6 @@ const uint8_t custom_embedded_icons[195] U8G2_FONT_SECTION("custom_embedded_icon
 #define OLED_PREP() do { DDRB &= ~((1 << 4) | (1 << 5)); PORTB |= (1 << 4) | (1 << 5); } while (0)
 #define OLED_BEGIN() OLED_PREP(); display.firstPage(); do {
 #define OLED_END() } while (display.nextPage())
-#endif
 //=======================================================================================
 // GENERAL DEFINES AND CONSTANTS
 //=======================================================================================
@@ -168,15 +162,19 @@ typedef enum
 // Identified by typeSuffix (OLED name) + halfGoodBlink (LED code).
 // Blink codes: 1G-5O = 4532, 1G-6O = 3732, 1G-5O+1G-6O = ambiguous.
 #define T_4164_2MS 13 // 4164 variant with 2ms retention time (array index 13)
+#define T_41258 14    // 5.3.0: 256Kx1 static column (HM51258); patterns 4-5 in SC mode
+#define T_414000 15   // 5.3.0: 4Mx1 (KM41C4000, TC514100, HM514100 ...), 18-pin like the 411000
+#define T_514410 16   // 5.3.0: 1Mx4 write-per-bit (TC514410); tested like the 514400
+                      // (parked on 16.12.2026 for flash, back the same day at index 16)
 // The SRAM types come LAST, from T_SRAM on: ramNames[] and ledPatterns[] are indexed by
 // type and have exactly one entry per T_*, so a gap here reads past their end, while
-// ramTypes[] has rows for the DRAM types only. A new DRAM type goes in at 14 (with a
+// ramTypes[] has rows for the DRAM types only. A new DRAM type goes in at 17 (with a
 // ramTypes[] row of its own) and moves the SRAM types up by one — three tables plus
 // these defines, all in the same order.
-#define T_2114 14
-#define T_2147 15        // 5.2.0: 4Kx1 SRAM with separate Din/Dout (2147, 2147H, 6147)
-#define T_82S16 16       // 5.2.0: 256x1 bipolar SRAM, three-state output (82S16, 74S201, 93421)
-#define T_82S17 17       // 5.2.0: the same with open-collector output (82S17, 74S301, 93411)
+#define T_2114 17
+#define T_2147 18        // 5.2.0: 4Kx1 SRAM with separate Din/Dout (2147, 2147H, 6147)
+#define T_82S16 19       // 5.2.0: 256x1 bipolar SRAM, three-state output (82S16, 74S200, 3106)
+#define T_82S17 20       // 5.2.0: the same with open-collector output (82S17, 3107, 2701)
 #define T_SRAM T_2114    // first SRAM type: type >= T_SRAM has no ramTypes[] row
 #define T_LAST T_82S17   // last valid index of ramNames[] / ledPatterns[]
 
@@ -194,7 +192,7 @@ struct RAM_Definition
   uint8_t delayRows;   // How many rows are skipped before reading back and checking retention time
   uint16_t rows;       // How many rows does this type have
   uint16_t columns;    // How many columns does this type have
-  uint8_t flags;       // Bit 0: staticColumn, Bit 1: nibbleMode, Bit 2: smallType
+  uint8_t flags;       // RAM_FLAG_* below: bit 0 STATIC_COLUMN, 1 NIBBLE_MODE, 2 SMALL_TYPE, 3 LONG_EARLY
   // delays[0] = the early rows (row < delayRows, nothing pending yet, no check).
   // delays[1] = every following row (steady state). 5.0.11: was delays[6]; indices
   // delayRows..5 always held the same value and 0..delayRows-1 too, so four bytes per
@@ -208,12 +206,16 @@ struct RAM_Definition
 #define RAM_FLAG_STATIC_COLUMN (1 << 0)
 #define RAM_FLAG_NIBBLE_MODE   (1 << 1)
 #define RAM_FLAG_SMALL_TYPE    (1 << 2)
+// 5.3.0 (414000): the early rows of retentionTail wait delays[0] TWICE. Their wait stands
+// in for delays[1] + a check, which on the 4Mx1 is ~8.4 ms -- more than one uint8_t step
+// count of 20 us (5.1 ms) can hold.
+#define RAM_FLAG_LONG_EARLY    (1 << 3)
 
 extern struct RAM_Definition ramTypes[];
 // Chip names live in their OWN table, not in RAM_Definition. Two reasons: the SRAMs need
 // nothing from ramTypes but their name, so they carry no (all-zero) rows there at all — and
 // this lookup is a 2-byte stride instead of a mul by sizeof(RAM_Definition). ramNames has
-// one entry per T_* up to T_LAST; ramTypes has 14 and must never be indexed with an SRAM
+// one entry per T_* up to T_LAST; ramTypes has 17 and must never be indexed with an SRAM
 // type (type >= T_SRAM).
 extern const char* const ramNames[];
 #define RAM_NAME() ((const __FlashStringHelper *)pgm_read_word(&ramNames[type]))
@@ -443,8 +445,8 @@ void retentionTail(uint16_t row, uint16_t last_row, uint8_t patNr,
 //
 // `MarchOp` is the module's cell accessor in its own (row, col) terms: op 0/1 writes
 // that value, op 2 reads it back as 0/1. marchDecoder does the axis swap itself so the
-// adapters stay free of it -- the coordinate NOT being marched is held in marchFix and
-// marchCol selects the axis (0 = march rows, 1 = march columns). Every adapter refreshes
+// adapters stay free of it -- the coordinate NOT being marched is held at the origin
+// (marchOrgR/C); marchCol selects the axis (0 = rows, 1 = columns). Every adapter refreshes
 // on each access (5.1.3: the 16-pin one too -- see march16Pin): on the row axis a cell
 // waits up to two march elements between its write and its read, which is past tREF on
 // every type.

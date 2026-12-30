@@ -7,6 +7,7 @@
 // - 514258 (256Kx4 Static Column, 9 address lines, 8ms refresh)
 // - 514400 (1Mx4, 10 address lines, 16ms refresh)
 // - 514402 (1Mx4 Static Column, 10 address lines, 16ms refresh)
+// - 514410 (1Mx4 write-per-bit, e.g. TC514410; 5.3.0, tested as the 514400 plus a mask check)
 // - 4116 (16Kx1, 7 address lines, 2ms refresh, via adapter in 20-pin socket)
 // - 4027 (4Kx1, 6 address lines, 2ms refresh, via adapter in 20-pin socket)
 //
@@ -104,14 +105,16 @@ extern const uint8_t CAS_20PIN;  // Column Address Strobe - Digital Pin 8 (PB0)
  *
  * Performs complete test sequence for 20-pin DRAM chips including:
  * 1. RAM presence detection
- * 2. Chip type identification (514256/514258/514400/514402, or 4116/4027 via adapter)
+ * 2. Chip type identification (514256/514258/514400/514402/514410, or 4116/4027 via
+ *    adapter)
  * 3. Address line verification
  * 4. Pattern testing (checkerboard coupling 0-1 + pseudo-random 4-5)
- * 5. Retention time testing with refresh timing verification
+ * 5. Retention time testing; in loop mode every 10th run also the ~60 s CBR
+ *    refresh-counter test (514xxx)
  * 6. Static Column mode testing for 514258/514402
  *
- * The function never returns during normal operation - it ends by calling
- * testOK() for success or error() for failures, both of which loop infinitely.
+ * The function never returns: error() blinks its code forever, and so does testOK()
+ * in single mode; in loop mode testOK() returns and the test runs again.
  */
 void test_20Pin(void);
 
@@ -154,10 +157,11 @@ void senseSCRAM_20Pin(void);
 /**
  * Verify all address lines and decoders function correctly (514xxx)
  *
- * Tests each address bit (row and column) independently by:
- * 1. Writing different patterns to addresses that differ by one bit
- * 2. Reading back and verifying no crosstalk or stuck address lines
- * 3. Ensuring all address decoder logic works properly
+ * 1. checkAddressShorts: every address pin is driven low in turn; another one reading
+ *    low too is a short between two address lines (error 6).
+ * 2. Decoder-alias march (marchAxes with march20Pin, MATS+ over the row axis, then the
+ *    column axis): a dead or stuck A<b> trips at address 2^b ("Addressline A<b>"),
+ *    any other alias reads "Decoder Alias R/C".
  */
 void checkAddressing_20Pin(void);
 
@@ -172,7 +176,7 @@ void rasHandling_20Pin(uint16_t row);
  * Write random pattern and handle retention testing for a single row (514xxx)
  *
  * Only called for patterns 4-5 (pseudo-random). The checkerboard passes 0-1
- * are handled by checkerboardTest_20Pin() (bounded write->read window).
+ * are handled by pass_20Pin() (write-all -> read-all with CBR catch-up).
  *
  * @param row Row address to write (0-511 for 256Kx4, 0-1023 for 1Mx4)
  * @param patNr Pattern number (4-5 only)
@@ -191,11 +195,12 @@ void refreshRow_20Pin(uint16_t row);
  * Verify random pattern in row using page mode read (514xxx)
  *
  * Only called for patterns 4-5 (pseudo-random) during retention testing.
- * The checkerboard passes 0-1 are verified by checkerboardTest_20Pin().
+ * The checkerboard passes 0-1 are verified by pass_20Pin().
  *
  * @param patNr Pattern number being verified (4-5 only)
  * @param row Row address to verify (0-511 for 256Kx4, 0-1023 for 1Mx4)
- * @param errNr Error code to report if verification fails (2=pattern, 3=retention)
+ * @param errNr Error code to report if verification fails (the caller passes
+ *              3 = retention)
  * @param is_static true if using Static Column mode, false for normal mode
  */
 void checkRow_20Pin(uint8_t patNr, uint16_t row, uint8_t errNr, boolean is_static);
@@ -240,7 +245,7 @@ void rasHandling_4116(uint8_t row);
  * Write random test pattern to entire row using page mode (4116/4027)
  *
  * Performs page mode write for 1-bit data bus. Only used for the pseudo-random
- * patterns (the checkerboard passes run through checkerRow_4116).
+ * patterns (the checkerboard passes run through pass_4116).
  *
  * @param row Row address to write (0-127 for 4116, 0-63 for 4027)
  * @param patNr Pattern number (4 = random, 5 = random inverted)
@@ -323,7 +328,8 @@ static inline __attribute__((always_inline)) void msbHandling_20Pin(uint8_t addr
  *
  * @param col Column address (0-127 for 4116, 0-63 for 4027)
  * @param row Row address (0-127 for 4116, 0-63 for 4027)
- * @return Test bit value (0x00 or 0x04, matches DOUT bit position)
+ * @return Test bit value (0x00 or 0x04; not a port bit: writeRow_4116 puts it on
+ *         Din = PC1, checkRow_4116 compares it with Dout = PC0)
  */
 static inline __attribute__((always_inline)) uint8_t get_test_bit(uint16_t col, uint16_t row) {
   uint16_t bit_index = (col + (row << 4)) & 0x3FF;  // % 1024 via AND-mask (2^10-1)

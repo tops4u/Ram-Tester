@@ -12,6 +12,9 @@
 //   tester ages at 4 ms and falls back to T_4164_2MS if that fails)
 // - 41256 (256Kx1, 512 rows x 512 cols, 4ms refresh)
 // - 41257 (256Kx1 Nibble Mode, 512 rows x 512 cols, 4ms refresh)
+// - 41258 (256Kx1 Static Column, e.g. HM51258, 512 rows x 512 cols, 4ms refresh; 5.3.0 —
+//   detected after the 41257 probe; checkerboard, march and CBR test as the 41256,
+//   patterns 4-5 in static column mode through rowSC_16Pin)
 // - 4816 (16Kx1, 128 rows x 128 cols, 2ms refresh, no -5V/+12V)
 // - TMS4532 (32Kx1, RAS-split half-good 4164, 128 rows x 256 cols, 4ms refresh)
 // - MSM3732 (32Kx1, CAS-split half-good 4164, 256 rows x 256 cols, 4ms refresh, -L/-H)
@@ -153,16 +156,18 @@ static inline void setAddrData(uint16_t addr, uint8_t dataVal) {
 // 82S16 / 82S17 (256x1 BIPOLAR SRAM) — 5.2.0
 //=======================================================================================
 
-// 256x1 bipolar RAM with separate /DIN and Dout and three active-low chip enables:
-// Signetics 82S16 (three-state output), 82S17 (open collector) and the parts sold as their
-// equivalents (74S200/74S201, 74S301, 93411/93421, 27LS00, 3106/3107). Pinout from the
-// 82S16 datasheet:
+// 256x1 bipolar RAM with separate DIN and /DOUT and three active-low chip enables:
+// Signetics 82S16 (three-state output) and 82S17 (open collector). The Signetics cross
+// reference (May 1982) lists as the same part: 74S200 (TI, National), Intel 3106/3107,
+// AMD 2700/2701, MMI 6531/6530, Intersil 5523A/5533A, Motorola 4256 (three-state /
+// open collector). Other 256x1 parts (74S201, 74S301, 93411/93421) are not in it: their
+// pinout is unchecked. Pinout from the N82S16 datasheet (May 1982):
 //   A0=2 A1=1 A2=15 A3=14 A4=7 A5=9 A6=10 A7=11  /CE1=3 /CE2=4 /CE3=5
-//   Dout=6  R/W=12  /DIN=13  GND=8  Vcc=16
+//   /DOUT=6  /WE=12  DIN=13  GND=8  Vcc=16
 // Vcc on 16 and GND on 8: it goes into the 16-pin socket ROTATED, like the 2114/2147 in
 // the 18-pin one, and takes the 16-pin Vcc setting. Mapping through ((p+7) % 16) + 1:
 //   A0=PD7 A1=PD6 A2=PD1 A3=PD0 A4=PC3 A5=PC0 A6=PC1 A7=PB3
-//   /CE1=PB4 /CE2=PB2 /CE3=PB0  Dout=PC2  R/W=PB1  /DIN=PC4
+//   /CE1=PB4 /CE2=PB2 /CE3=PB0  /DOUT=PC2  R/W=PB1  DIN=PC4
 // Dout lands on the DRAM Dout line, which the MCU never drives in DRAM mode, so this part
 // and the DRAM probes can never drive one line from both ends. Its probe still runs first,
 // because the DRAM probes would write and read an 82S16 as if it were a DRAM.
@@ -171,22 +176,30 @@ static inline void setAddrData(uint16_t addr, uint8_t dataVal) {
 // accesses); /CE2 and /CE3 stay low. Display traffic only toggles /CE1 while R/W is high,
 // which are reads.
 //
-// Polarity: the datasheet names the input /DIN, so Dout returns the complement of the
-// level written, and the equivalents are not all documented. The probe measures it once
-// (s82pol) and s82_read returns Dout ^ s82pol, so the march sees true data either way.
+// Polarity: the datasheet names the output /DOUT ("output follows complement of data input
+// during Write"), so pin 6 returns the complement of the level written, and the equivalents
+// are not all documented. The probe measures it once (s82pol) and s82_read returns
+// Dout ^ s82pol, so the march sees true data either way.
 //
 // Reads with precharge: the 82S17's open collector cannot drive high, and the 20-50k
 // pull-up alone needs ~1 us and loses against a leaky output. So every read starts with
 // the output off (/CE1 high), drives Dout high for two cycles, releases it to the pull-up
 // and only then selects: a 0 is pulled down within the access time, a 1 keeps the
-// precharged level. The three-state 82S16 reads the same way.
+// precharged level. The three-state 82S16 reads the same way, and the precharge also covers
+// its TTL high level: VOH is only 2.6 V min, under the ATmega's VIH of 3.0 V, but a totem
+// pole cannot pull a line that already sits at 5 V down, so a 1 reads as 5 V.
 //
 // Address order: bits 0-7 on PD0 PD1 PD6 PD7 PC0 PC1 PC3 PB3 (chip A3 A2 A1 A0 A5 A6 A4
 // A7). A march needs only some fixed order and its reverse (see the 2147), which also
-// covers equivalents whose address pins are numbered differently (93411 vs 74S201).
+// covers equivalents that number the same address pins differently.
 //
-// Timing: 30-65 ns parts. R/W is low for >= 4 cycles (250 ns), Dout is sampled >= 250 ns
-// after /CE1 falls; no speed grade, the tester cannot resolve these access times.
+// Timing (N82S16 datasheet): tAA 50 ns, tCE 40 ns, tWP 30 ns, data setup to /WE 40 ns,
+// address and /CE setup 15 / 10 ns. Counted on the 5.3.0 binary: R/W is low for 6 cycles
+// (375 ns); DIN is set 4 cycles (250 ns) and /CE1 2 cycles (125 ns) before it falls, the
+// address before both, and all of them are held until after it rises; Dout is sampled
+// 2.5-3.5 cycles (156-219 ns, PIN synchronizer included) after /CE1 falls, the precharge
+// drives it for 2 cycles before that. No speed grade: the tester cannot resolve these
+// access times.
 #define S82_B 0x08  // PB3       = A7
 #define S82_C 0x0B  // PC0 PC1 PC3 = A5 A6 A4
 #define S82_D 0xC3  // PD0 PD1 PD6 PD7 = A3 A2 A1 A0
@@ -221,7 +234,7 @@ static void s82_addr(uint16_t a) {
 }
 
 /**
- * Write the level d to /DIN (s82_read undoes the inversion). The address stays on the bus
+ * Write the level d to DIN (s82_read undoes the inversion of /DOUT). The address stays on the bus
  * and /CE1 high afterwards.
  */
 static void __attribute__((noinline)) s82_write(uint16_t a, uint8_t d) {
@@ -337,6 +350,7 @@ static void __attribute__((noinline, noreturn)) test_82S16(void) {
 // Forward declarations
 static void run_16Pin_tests();
 static void detect41257_16Pin();        // Nibble mode detection after 41256 sensing
+static void detect41258_16Pin();        // Static column detection after the 41257 probe
 static void casBeforeRasRefresh_16Pin();  // CBR ("hidden") refresh (defined below)
 static uint8_t march16Pin(uint16_t r, uint16_t c, uint8_t op);  // march accessor (below)
 static void fastPatternTest_16Pin(uint8_t passNr, bool runCBR);  // 41256 checkerboard (FPM)
@@ -364,7 +378,7 @@ void test_16Pin() {
 
   // Configure I/O for 16-pin DRAM interface
   // DDRB: Set PB0-PB5 as outputs (A3, A4, A6, WE, RAS, LED)
-  // PORTB: Initialize with RAS=HIGH, WE=HIGH, others LOW
+  // PORTB: Initialize with RAS=HIGH, WE=HIGH, PB5 (LED) HIGH, others LOW
   DDRB = 0b00111111;
   PORTB = 0b00101010;
 
@@ -373,7 +387,7 @@ void test_16Pin() {
   DDRC = 0b00011011;
   PORTC = 0b00001000;
 
-  // DDRD: Set PD0-PD2, PD6-PD7 as outputs (address lines)
+  // DDRD: Set PD0, PD1, PD6, PD7 as outputs (address lines; PD2 = socket pin 8 = Vcc)
   DDRD = 0b11000011;
   PORTD = 0x00;
 
@@ -385,9 +399,10 @@ void test_16Pin() {
   // Detects: T_41256, T_4164, T_4816 (4532/3732 detected via quadrant errors)
   sense41256_16Pin();
 
-  // If 41256 detected, check for nibble mode (41257)
+  // If 41256 detected, check for nibble mode (41257), then for static column (41258)
   if (type == T_41256) {
     detect41257_16Pin();
+    if (type == T_41256) detect41258_16Pin();
   }
 
   // Display chip type on OLED (4164 shown initially; half-good identified after tests)
@@ -530,14 +545,14 @@ void test_16Pin() {
     }
 
     // CBR refresh-counter test AFTER the full regular test (run_16Pin_tests above did the
-    // checkerboard + retention), loop mode only, every 10th run, 41256/41257 only.
+    // checkerboard + retention), loop mode only, every 10th run, 41256/41257/41258 only.
     // fastPatternTest_16Pin(0,true): re-write + ~60 s CBR (own "CBR:<sec>" screen + LED off)
     // + verify -> the success screen is not shown prematurely.
     if (cbrDue()) {
       if (type == T_41257) {
         cbrScreenPrep();  // render BEFORE the write phase (~190 ms zero-refresh)
         fastPatternNibble_16Pin(0, true);
-      } else if (type == T_41256) {
+      } else if (type == T_41256 || type == T_41258) {  // HM51258: CBR per datasheet
         cbrScreenPrep();
         fastPatternTest_16Pin(0, true);
       }
@@ -550,23 +565,25 @@ void test_16Pin() {
   } while (CFG_LOOP_ACTIVE);
 }
 
-/**
- * Checkerboard coupling test (passes 0-1) using port-ordered column iteration
+/*
+ * Checkerboard coupling passes (0-1), 16-pin: the port-ordered column iteration shared
+ * by checkerQuadrant_16Pin (4164/4532/3732/4816, LAG-2 pipeline) and
+ * fastPatternTest_16Pin (41256/41258, write-all -> read-all with hidden refresh).
+ * The 41257 runs fastPatternNibble_16Pin instead.
  *
  * Instead of translating logical addresses through lookup tables (3 port writes
- * + 3 PROGMEM reads per CAS cycle), this function iterates column addresses in
+ * + 3 PROGMEM reads per CAS cycle), these passes iterate column addresses in
  * "port-natural order" — nesting loops by port register so the innermost loop
  * needs only ONE port write per CAS cycle.
- *
- * Each row is written then IMMEDIATELY read back within the same outer loop
- * iteration. This ensures we stay well within the DRAM retention time window.
  *
  * Loop nesting (innermost first):
  *   PORTD: 16 combinations (A1, A2, A5, A7)  → 1 port write per CAS
  *   PORTB:  8 combinations (A3, A4, A6)       → 1 port write per 16 CAS
  *   PORTC:  2-4 combinations (A0, [A8])       → 1 port write per 128 CAS
+ *   (idealized: the row recycle after every burst -- 2 cells in checkerQuadrant_16Pin,
+ *   4 in fastPatternTest_16Pin -- is followed by a rewrite of PORTB and PORTC)
  *
- * Total: 16 × 8 × 2 = 256 (4164) or 16 × 8 × 4 = 512 (41256/41257)
+ * Total: 16 × 8 × 2 = 256 (4164) or 16 × 8 × 4 = 512 (41256/41258)
  *
  * Inner loop cost: ~10 cycles/col vs ~39 cycles/col with LUT → ~4× speedup
  *
@@ -581,8 +598,6 @@ void test_16Pin() {
  * vertical aggressor/victim orderings:
  *   passNr 0: ascending  row scan, normal background.
  *   passNr 1: descending row scan, inverted background.
- *
- * @param passNr Pass number (0 = ascending/normal, 1 = descending/inverted)
  */
 
 /**
@@ -592,7 +607,7 @@ void test_16Pin() {
  * keeping every row alive across the long write/read sweeps), then re-opens the
  * current row to continue the page.
  *
- * Entry expects CAS HIGH (callers raise CAS first). WE is left untouched: the
+ * Entry expects CAS LOW (see the body). WE is left untouched: the
  * write phase raises WE before calling and lowers it after (clean refresh, no
  * spurious write); the read phase keeps WE high throughout.
  *
@@ -1025,7 +1040,9 @@ static void run_16Pin_tests() {
 
   // Passes 0-1: checkerboard coupling test (ascending/normal + descending/inverted)
   // Path split:
-  //  - 41256: write-all -> read-all FPM path (fastPatternTest_16Pin, hidden CBR).
+  //  - 41256/41258: write-all -> read-all FPM path (fastPatternTest_16Pin, hidden CBR;
+  //    the HM51258 supports hidden refresh, and its column address only changes while
+  //    /CS is high here, so the missing column latch does not matter).
   //  - 41257: nibble-aware write-all -> read-all (fastPatternNibble_16Pin) — sweeps
   //    every nibble base; the 4 CAS toggles cover the {rowA8, colA8} nibble (the FPM
   //    path would leave colA1/A2 stuck at 0 -> 1/4 coverage on this chip).
@@ -1033,7 +1050,7 @@ static void run_16Pin_tests() {
   for (uint8_t passNr = 0; passNr < 2; passNr++) {
     if (type == T_41257)
       fastPatternNibble_16Pin(passNr, false);  // nibble-aware: full column coverage
-    else if (type == T_41256)
+    else if (type == T_41256 || type == T_41258)
       fastPatternTest_16Pin(passNr, false);    // FPM page-mode
     else
       checkerQuadrant_16Pin(passNr);
@@ -1414,30 +1431,75 @@ static void detect41257_16Pin() {
 }
 
 /**
+ * Detect a static column 256Kx1 (41258, e.g. HM51258) among the 41256s (5.3.0).
+ *
+ * A static column part does not latch the column address: while RAS and /CS (its CAS pin)
+ * are low, Dout follows the column address after tAA. A page-mode 41256 latches the column
+ * at the CAS fall and keeps showing that cell. So two cells of row 0 get opposite levels,
+ * the row is opened at column 0 with CAS low, and the column is switched to 0xA6 with CAS
+ * still low. Only a static column part answers with the second level. Run with both
+ * polarities, so neither a stuck Dout nor one weak cell can fake it; anything else leaves
+ * the part a 41256, which every path here tests correctly.
+ *
+ * Column 0xA6 = A1 A2 A5 A7 = PD1 PD0 PD7 PD6: the switch is ONE PORTD write and every
+ * other address pin stays where row 0 / column 0 put it. WE stays high, so on a page-mode
+ * part the address change under a low CAS is a plain don't-care.
+ * Timing, counted on the binary (HM51258: tRAC 85-150 ns, tCAC 25-35 ns, tAA 40-70 ns):
+ * the PINC reads sample 2-2.5 cycles (125-156 ns) after the CAS fall and after the column
+ * switch, 4.5 cycles (280 ns) after the RAS fall -- the same aperture read16Pin uses. RAS
+ * stays low 15 cycles (0.94 us; LA on an HM51258: 0.935 us) under cli, far inside the
+ * 10 us tRAS max. A slow page-mode 41256 (tCAC 100 ns, tRAC 200 ns) that misread here
+ * could only fail the first check, which leaves it a 41256: the probe cannot turn a
+ * page-mode part into a 41258.
+ * Must be called after detect41257_16Pin() left the type at T_41256.
+ */
+static void __attribute__((noinline)) detect41258_16Pin() {
+  uint8_t sc = 1;
+  for (uint8_t v = 0; v < 2; v++) {
+    write16Pin(0, 0, v);
+    write16Pin(0, 0xA6, v ^ 1);
+    PORTC &= ~0x02;  // Din as input, like read16Pin
+    DDRC &= ~0x02;
+    SET_ADDR_PIN16(0);                     // row 0 = column 0: all address pins low
+    uint8_t pd = (PORTD & 0x3C) | 0xC3;    // the same with column 0xA6
+    cli();
+    RAS_LOW16;
+    CAS_LOW16;
+    NOP;
+    NOP;
+    NOP;
+    uint8_t a = PINC;  // column 0: v on every part
+    PORTD = pd;        // column 0xA6 with CAS still low
+    NOP;
+    NOP;
+    NOP;
+    uint8_t b = PINC;  // static column: v ^ 1, page mode: still v
+    CAS_HIGH16;
+    RAS_HIGH16;
+    sei();
+    if (((a >> 2) & 1) != v || ((b >> 2) & 1) == v) sc = 0;
+  }
+  DDRC |= 0x02;  // Din back to output, as detect41257_16Pin leaves it
+  if (sc) type = T_41258;
+}
+
+/**
  * Verify all address lines and decoder logic function correctly
  *
- * Tests each address bit (both row and column) independently to ensure:
- * - No address lines are stuck high or low
- * - No crosstalk between address lines
- * - Address decoder properly distinguishes between addresses
- *
- * Test Method:
- * For each address bit:
- * 1. Write 0 to base address (bit=0)
- * 2. Write 1 to peer address (bit=1, all other bits=0)
- * 3. Read both addresses and verify they hold different values
- *
- * Row Test: Tests each row address bit (A0-A7 for 4164, A0-A8 for 41256)
- * Column Test: Tests each column address bit
+ * 1. checkAddressShorts: every address pin is driven low in turn; another one reading
+ *    low too is a short between two address lines (error 6).
+ * 2. Decoder-alias march (marchAxes with march16Pin, MATS+ over the row axis, then the
+ *    column axis): a dead or stuck A<b> trips at address 2^b ("Addressline A<b>"),
+ *    any other alias reads "Decoder Alias R/C".
  *
  * Special 4532 Handling:
- * For 4164 chips, A7 test may fail if chip is actually a 4532 (half-functional).
- * In this case, error is deferred to pattern testing which will identify the variant.
- *
- * Calls error() if any address bit fails, displaying bit number in error code.
+ * On a 4164 with 32K detection on, the march result is held (marchScan) until the
+ * quadrant evaluation can tell a half-good 4532/3732 from a faulty 4164; only the
+ * results a half-good part produces by design wait for it, every other one is
+ * reported at once.
  */
 void checkAddressing_16Pin(void) {
-  checkAddressShorts(0x15, (type == T_41256 || type == T_41257) ? 0x11 : 0x10, 0xC3);
+  checkAddressShorts(0x15, (type == T_41256 || type == T_41257 || type == T_41258) ? 0x11 : 0x10, 0xC3);
 
   // Restore I/O direction: checkAddressShorts leaves all address pins as inputs with pull-ups
   DDRB = 0b00111111;
@@ -1510,15 +1572,14 @@ void checkAddressing_16Pin(void) {
 //=======================================================================================
 
 /**
- * Perform RAS-only refresh cycle for specified row
+ * Open the specified row (RAS-only, no CAS)
  *
- * Executes a RAS-before-CAS (RBC) refresh cycle:
- * 1. Deasserts RAS
+ * 1. Deasserts RAS (precharge)
  * 2. Sets row address on multiplexed bus
  * 3. Asserts RAS to latch row address
  *
- * This refreshes all columns in the specified row without needing column addresses.
- * Used during retention testing to maintain data between write and verify operations.
+ * RAS stays LOW on return: the caller either runs page accesses on the open row or
+ * raises RAS, which completes a RAS-only refresh of the row (all its columns).
  *
  * @param row Row address to refresh (0-255 for 4164, 0-511 for 41256)
  */
@@ -1526,6 +1587,114 @@ void rasHandling_16Pin(uint16_t row) {
   RAS_HIGH16;             // Deassert RAS
   setAddr16_Random(row);  // Set row address on bus
   RAS_LOW16;              // Assert RAS to latch address
+}
+
+// Retention read-back thunk for the shared retentionTail (patterns 4-5)
+static void retCheck_16Pin(uint16_t row, uint8_t patNr) {
+  checkRow_16Pin(ramTypes[type].columns, row, patNr, 3);
+}
+
+//=======================================================================================
+// 41258 STATIC COLUMN ROW PATH (patterns 4-5) — 5.3.0
+//=======================================================================================
+// Like the 514258/514402 in the 20-pin socket, the 41258 writes and reads its random rows
+// in static column mode: /CS (the CAS pin) goes low once per RAS window and every column
+// after that is reached by changing the address alone -- read after tAA, written by a
+// /WE pulse (the HM51258 write is edge-triggered on the later of /CS and /WE falling).
+// So every cell of every row goes through the column path that has no latch, which the
+// page-mode checkerboard and the march never use. Checkerboard, march and CBR test stay
+// the 41256 ones.
+// RAS windows: SC_BURST columns each, the row re-opened from a port snapshot in between
+// (RAS-only, CAS and /WE high at every RAS fall). The HM51258 allows 75 us of RAS low in
+// static column mode, but other 41258s are not documented here, so the windows stay
+// under the 10 us of a normal cycle. Counted on the 5.3.0 binary (cycle-exact simulation):
+// 256 windows per row, 71 cycles (4.44 us) reading and 72-74 (4.62 us) writing -- with 4
+// columns a window would be 177 cycles = 11 us. The read samples Dout 2.5 cycles
+// (156 ns) after the last port write of the column (tAA 40-70 ns on the HM51258); /WE is
+// low for 2 cycles (tWP 15-30 ns) and the next address change comes >= 1 us after it
+// (tPWH 80-140 ns). Row: 1468.8 us reading, 1500.7 us writing, first to last RAS edge
+// (see the ramTypes[] note for T_41258). The LA on an HM51258 (28.12.2026) shows the same
+// windows (4.435-4.437 / 4.498-4.625 us) and rows (1468.8 / 1500.5-1501.0 us).
+// Port masks: B 0xE8 keeps WE (PB3, high) and clears RAS (PB1) and A3/A4/A6, so a
+// column write keeps the row open; C 0xE4 clears CAS (PC3), DIN (PC1), A0 and A8.
+#define SC_BURST 2
+
+/**
+ * One row of patterns 4-5 in static column mode: wr != 0 writes it, wr == 0 reads it back
+ * and reports a mismatch. One function for both, so the setup and the register save exist
+ * once; the column loop is spelled out per direction, so neither tests wr per column.
+ */
+static void __attribute__((noinline)) rowSC_16Pin(uint16_t row, uint8_t patNr, uint8_t wr) {
+  if (wr) {
+    DDRC |= 0x02;    // Din output
+  } else {
+    PORTC &= ~0x02;  // Din input, as checkRow_16Pin
+    DDRC &= ~0x02;
+  }
+  uint16_t row_mix = row + (row >> 4);
+  uint8_t err = 0;
+  cli();
+  RAS_HIGH16;
+  CAS_HIGH16;
+  WE_HIGH16;
+  setAddr16_Random(row);
+  uint8_t row_b = PORTB, row_c = PORTC, row_d = PORTD;  // RAS, CAS, WE high
+  for (uint8_t chunk = 0; chunk < 16; chunk++) {
+    uint8_t base_b = (row_b & 0xE8) | pgm_read_byte(&lut_16_high_b[chunk]);
+    uint8_t base_c = (row_c & 0xE4) | pgm_read_byte(&lut_16_high_c[chunk]);
+    uint8_t base_d = (row_d & 0x3C) | pgm_read_byte(&lut_16_high_d[chunk]);
+    uint16_t vb = (uint16_t)(chunk << 5) ^ row_mix;
+    uint8_t K = (uint8_t)(vb ^ (vb >> 8));  // same data as writeRow_16Pin (mix8)
+    const struct LutLow16 *ll = &lut_16_low[32];
+    uint8_t c = 32;
+    do {
+      PORTB = row_b;  // row address, RAS still high (precharge)
+      PORTC = row_c;
+      PORTD = row_d;
+      RAS_LOW16;
+      CAS_LOW16;      // /CS low with the row address on the bus; from here the column
+                      // follows the address
+      if (wr) {
+        for (uint8_t k = SC_BURST; k; k--) {
+          c--;
+          ll--;
+          uint8_t vc = base_c | ll->pc;
+          if (randomTable[(uint8_t)(K ^ c)] & 0x04) vc |= 0x02;  // Din
+          PORTB = base_b | ll->pb;  // /WE high while the address changes
+          PORTD = base_d | ll->pd;
+          PORTC = vc;
+          WE_LOW16;  // the write: falling /WE with /CS low
+          WE_HIGH16;
+        }
+      } else {
+        for (uint8_t k = SC_BURST; k; k--) {
+          c--;
+          ll--;
+          uint8_t e = randomTable[(uint8_t)(K ^ c)];
+          PORTB = base_b | ll->pb;
+          PORTD = base_d | ll->pd;
+          PORTC = base_c | ll->pc;  // column complete: Dout follows after tAA
+          NOP;
+          NOP;
+          err |= PINC ^ e;
+        }
+      }
+      CAS_HIGH16;
+      RAS_HIGH16;
+    } while (c);
+  }
+  sei();
+  DDRC |= 0x02;
+  if (err & 0x04) error(patNr + 1, 3);  // "Error RandomData", as checkRow_16Pin
+}
+
+static void checkRowSC_16Pin(uint16_t row, uint8_t patNr) {  // retentionTail callback
+  rowSC_16Pin(row, patNr, 0);
+}
+
+static void __attribute__((noinline)) writeRowSC_16Pin(uint16_t row, uint8_t patNr) {
+  rowSC_16Pin(row, patNr, 1);
+  retentionTail(row, ramTypes[type].rows - 1, patNr, checkRowSC_16Pin);
 }
 
 /**
@@ -1536,8 +1705,10 @@ void rasHandling_16Pin(uint16_t row) {
  * for compiler optimization.
  *
  * Only used for the pseudo-random patterns 4-5 (the checkerboard passes 0-1 run
- * through fastPatternTest_16Pin). Writes the whole row, then performs retention
- * testing by reading a row written `delayRows` iterations earlier.
+ * through checkerQuadrant_16Pin, fastPatternTest_16Pin or fastPatternNibble_16Pin).
+ * Writes the whole row, then performs retention testing by reading a row written
+ * `delayRows` iterations earlier. A 41258 is handed to the static column path
+ * (writeRowSC_16Pin) at the start.
  *
  * Operation Sequence:
  * 1. Asserts RAS with row address
@@ -1565,12 +1736,11 @@ void rasHandling_16Pin(uint16_t row) {
  * @param cols Number of columns in row (256 for 4164, 512 for 41256)
  * @param patNr Pattern number (4 = pseudo-random, 5 = inverted pseudo-random)
  */
-// Retention read-back thunk for the shared retentionTail (patterns 4-5)
-static void retCheck_16Pin(uint16_t row, uint8_t patNr) {
-  checkRow_16Pin(ramTypes[type].columns, row, patNr, 3);
-}
-
 void __attribute__((hot)) writeRow_16Pin(uint16_t row, uint16_t cols, uint8_t patNr) {
+  if (type == T_41258) {  // 5.3.0: static column write/read, see above
+    writeRowSC_16Pin(row, patNr);
+    return;
+  }
   // Last row for retention testing
   // For nibble mode, only half the rows are iterated (A8 selects nibble, not row)
   uint16_t total_rows = ramTypes[type].rows;
@@ -1712,8 +1882,8 @@ void __attribute__((hot)) writeRow_16Pin(uint16_t row, uint16_t cols, uint8_t pa
     // failing in-spec parts. A RAS-only refresh of the just-written row halves that:
     //   write(N) →[check(N-1) ~4.5ms]→ refresh(N) →[write(N+1) ~4.5ms]→ check(N)
     // ORDER IS CRITICAL — check BEFORE refresh (refreshing a still-fresh row collapses
-    // it back to one ~9 ms window). Refresh inlined (rasHandling + RAS high) to avoid
-    // resurrecting the otherwise-dead refreshRow_16Pin. Aging is the implicit check()/
+    // it back to one ~9 ms window). Refresh inlined (rasHandling + RAS high; there is
+    // no refreshRow_16Pin function). Aging is the implicit check()/
     // write() runtime (delays[1]=0); delayRows effectively 1.
     // CONFIRMED (owner, 5.0.10): the 41257 cycles A8 internally, row- AND column-wise,
     // so one RAS-only refresh on A0-A7 re-arms both A8 halves of the row. Same reason FPM
@@ -1769,8 +1939,8 @@ void __attribute__((hot)) writeRow_16Pin(uint16_t row, uint16_t cols, uint8_t pa
  * @param row Row address to verify (0-255 for 4164/4816, 0-511 for 41256)
  * @param patNr Pattern number being verified (4 = random, 5 = random inverted).
  *              Only the random patterns reach this function.
- * @param check Error code to report if verification fails:
- *              2=pattern error (from writeRow), 3=retention error (after refresh delay)
+ * @param check Error code to report if verification fails (the only caller,
+ *              retCheck_16Pin, passes 3 = retention error)
  *
  * @note The expected value is regenerated from randomTable using mix8(col, row).
  *
@@ -1959,7 +2129,8 @@ void __attribute__((hot)) checkRow_16Pin(uint16_t cols, uint16_t row, uint8_t pa
  * This is more efficient than RAS-only refresh as it doesn't require cycling through
  * all row addresses - the DRAM handles address sequencing internally.
  *
- * Timing: Total cycle ~5-10μs (CAS/RAS setup + hold + deassert)
+ * Timing: 12 cycles (0.75 μs) for the strobes themselves (six SBI/CBI at 2 cycles,
+ *         two NOPs), plus call and return where it is not inlined.
  */
 static void casBeforeRasRefresh_16Pin() {
   RAS_HIGH16;

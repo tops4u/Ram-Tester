@@ -7,7 +7,7 @@
  *
  * - Global RAM type definitions and timing specifications
  * - LED control and error/success indication system
- * - OLED display management (when enabled)
+ * - OLED display management
  * - Ground short detection
  * - DRAM initialization routines
  * - Self-test functionality for hardware verification
@@ -22,22 +22,24 @@
  * Error patterns use RED blinks (error type) followed by ORANGE blinks (error details):
  *   Fast RED:           Configuration error (invalid DIP switches)
  *   Slow RED:           No RAM detected
- *   1 RED, n ORANGE:    Address line error (n = address line 0-15)
- *   2 RED, 1/2 ORANGE:  Checkerboard test error (1 = pass 0 up, 2 = pass 1 down)
+ *   1 RED, n ORANGE:    Address line error (n = address line 0-10); a decoder alias
+ *                       blinks 9 (row axis) or 10 (column axis)
+ *   2 RED, 1/2 ORANGE:  Checkerboard test error (1 = pass 0, 2 = pass 1)
  *   2 RED, 7 ORANGE:    Random pattern / retention error (patterns 4-5)
  *   2 RED, 8 ORANGE:    CBR refresh-counter fault (loop-mode CBR test)
+ *   2 RED, 9 ORANGE:    Write-per-bit mask fault (514410)
  *   3 RED, n ORANGE:    Ground short detected (n = pin number)
  *   3 RED, 0 ORANGE:    Address line short (two address lines shorted)
- *   4 RED, n ORANGE:    SRAM (2114/2147) functional fault (n = sub-test 1-7)
+ *   4 RED, n ORANGE:    SRAM (2114/2147/82S16/82S17) functional fault (n = sub-test 1-7)
+ *   5 RED, n ORANGE:    Pin shorted to VCC (n = pin number)
  *
  * RAM Type Definitions:
  * --------------------
- * Each RAM type has specific timing parameters stored in ramTypes[] array:
- *   - name: PROGMEM string with chip designation
- *   - retentionMS: Maximum refresh interval in milliseconds
+ * Each DRAM type has specific timing parameters stored in ramTypes[] array (the chip
+ * names live in ramNames[], one entry per type, SRAMs included):
  *   - delayRows: Number of rows to delay during retention testing
  *   - rows/cols: Address space dimensions
- *   - flags: Packed boolean flags (staticColumn, nibbleMode, smallType)
+ *   - flags: RAM_FLAG_STATIC_COLUMN, _NIBBLE_MODE, _SMALL_TYPE, _LONG_EARLY
  *   - delays[2]: [0] = early rows, [1] = steady rows (20μs units)
  *   - writeTime: Write cycle time in 20μs units
  *
@@ -57,7 +59,6 @@
  *   OLED (optional):    SCL on pin 13, SDA on pin 12 (I2C at 400kHz)
  *
  * @note OLED uses same pins as LEDs but operates on I2C protocol
- * @note Self-test functions require OLED to be enabled
  */
 
 #include "common.h"
@@ -75,10 +76,8 @@
  *   - data:  Pin 12 (LED_GREEN_PIN/PB4)
  *   - Bus speed: 400kHz for faster screen updates
  *
- * Note: Only available when OLED is defined in common.h
  * Buffer mode is fixed to _2 (256 byte page buffer, 4 passes per full refresh).
  */
-#ifdef OLED
 U8G2_SSD1306_128X64_NONAME_2_SW_I2C display(U8G2_R0, /*clock=*/13, /*data=*/12, /*reset=*/U8X8_PIN_NONE);
 
 // display.setCursor() as ONE out-of-line function (5.1.3, flash). The class method is
@@ -97,7 +96,6 @@ static void __attribute__((noinline)) printNum(uint32_t v) {
   ultoa(v, b, 10);
   display.print(b);
 }
-#endif
 
 //=======================================================================================
 // GLOBAL VARIABLE DEFINITIONS
@@ -170,10 +168,13 @@ const char ramType_514256[] PROGMEM = "514256 256Kx4";
 const char ramType_514258[] PROGMEM = "514258 256Kx4-SC";
 const char ramType_514400[] PROGMEM = "514400 1Mx4";
 const char ramType_514402[] PROGMEM = "514402 1Mx4-SC";
-const char ramType_411000[] PROGMEM = "411000 1Mx1";
+const char ramType_411000[] PROGMEM = "511000 1Mx1";   // 5.3.0: shown with the name most makers use (TC511000, HM511000 ...)
 const char ramType_4116[] PROGMEM = "4116 16Kx1";
 const char ramType_4816[] PROGMEM = "4816 16Kx1";
 const char ramType_4027[] PROGMEM = "4027 4Kx1";
+const char ramType_41258[] PROGMEM = "41258 256Kx1-SC";
+const char ramType_414000[] PROGMEM = "514100 4Mx1";   // 5.3.0: shown with the name most makers use (TC514100, HM514100 ...)
+const char ramType_514410[] PROGMEM = "514410 1Mx4-WPB";
 const char ramType_2114[] PROGMEM = "2114 1Kx4";
 const char ramType_2147[] PROGMEM = "2147 4Kx1";
 const char ramType_82S16[] PROGMEM = "82S16 256x1";
@@ -216,6 +217,9 @@ const char* const ramNames[] PROGMEM = {
   ramType_4816,
   ramType_4027,
   ramType_4164_2ms,
+  ramType_41258,
+  ramType_414000,
+  ramType_514410,
   ramType_2114,
   ramType_2147,
   ramType_82S16,
@@ -230,18 +234,17 @@ const char* const ramNames[] PROGMEM = {
  * Complete specifications for all supported DRAM types.
  * Each entry contains timing and structural parameters:
  *
- * @field name          PROGMEM string pointer to chip designation
- * @field retentionMS   Maximum refresh interval (2-16ms depending on chip)
  * @field delayRows     Number of rows to delay during retention test
- * @field rows          Number of row addresses (128-1024)
- * @field cols          Number of column addresses (64-1024)
- * @field flags         Packed boolean flags (bit 0: staticColumn, bit 1: nibbleMode, bit 2: smallType)
+ * @field rows          Number of row addresses (64-2048)
+ * @field cols          Number of column addresses (64-2048)
+ * @field flags         Packed flags: bit 0 RAM_FLAG_STATIC_COLUMN, bit 1 RAM_FLAG_NIBBLE_MODE,
+ *                      bit 2 RAM_FLAG_SMALL_TYPE, bit 3 RAM_FLAG_LONG_EARLY (the early
+ *                      rows wait delays[0] twice)
  * @field delays[2]     [0] early rows, [1] steady rows, in 20μs units
  * @field writeTime     Write cycle time in 20μs units (multiply by 20 for actual μs)
  *
  * Retention Timing Notes:
- *   - delays[0-1]: Stuck-at patterns, longer delays allowed
- *   - delays[2-4]: Alternating/pseudo-random patterns
+ *   - delays[0]:   Early rows (row < delayRows: nothing written early enough to check)
  *   - delays[1]:   Steady-state per-row aging delay
  *   - Timing empirically determined to maximize test coverage without false failures
  *   - Values stored in 20μs units to save flash (uint8_t instead of uint16_t)
@@ -258,7 +261,7 @@ const char* const ramNames[] PROGMEM = {
  *   - 4116/4027: Tested via 20-pin adapter with voltage conversion
  */
 struct RAM_Definition ramTypes[] = {
-  // name, delayRows, rows, cols, flags, delays[2] (×20μs), writeTime (×20μs)
+  // delayRows, rows, cols, flags, delays[2] (×20μs), writeTime (×20μs)
   // delays[0] = the early rows (row < delayRows: nothing pending yet, so no check);
   // delays[1] = every row after that. 5.0.11 shrank this from [6]: the old entries were
   // uniform on both sides of delayRows anyway, so four bytes per type were dead — and
@@ -375,6 +378,39 @@ struct RAM_Definition ramTypes[] = {
   // pipeline runtime (delayRows 1, delays[] intentionally 0); writeTime 37 sizes the
   // last-row drain for this shorter pipeline (not comparable to the 4164's 96).
   { 1, 256, 256, RAM_FLAG_SMALL_TYPE, { 0, 0 }, 37 },
+  // 41258 (5.3.0, HM51258 static column, 256 refresh cycles / 4 ms like the 41256). The
+  // checkerboard, march and CBR test are the 41256 ones; patterns 4-5 run rowSC_16Pin
+  // (static column write/read, 16Pin.cpp), whose rows are shorter than the 41256's:
+  // first-to-last RAS edge 1468.8 us read and 1500.7 us write against 1828.7 / 1817.7 us.
+  // Counted by running the 5.3.0 binary in a cycle-exact AVR simulation that reproduces
+  // the LA-measured 41256 read row (1828.8 us). With the 41256 values {99, 7}, 92 a row
+  // would age only 3331 us (83%). delays[1] 7 -> 24 (counts twice, dr 1): every steady
+  // row 4011.5 us; row 0 4021.6 us with delays[0] 99; the last row 4021.6 us with
+  // writeTime 77 (76 gives 4001.6). LA on an HM51258 (28.12.2026): rows as counted,
+  // every row aged 4029-4052 us = 100.7-101.3% of 4 ms (the simulation has no
+  // interrupts; the millis ISR adds 6.1 us per hit). The flag is documentation only.
+  { 1, 512, 512, RAM_FLAG_STATIC_COLUMN, { 99, 24 }, 77 },
+  // 414000 (5.3.0, 4Mx1: KM41C4000, TC514100, HM514100 ...; 1024 refresh cycles / 16 ms,
+  // CBR, RAS-only and hidden refresh, tRAS 10 us). The 411000 code with 2048 rows of 2048
+  // columns, so a row write W and a check R take twice the 411000's (LA, 5.2.0: W
+  // 2530-2551 us, R 2867-2885 us): W ~5075 us, R ~5743 us. Aging model of the 411000
+  // (dr 1; it predicts the 411000's measured rows 0, 1-1022 and 1023 to ~10 us):
+  //   steady   W + R + 2 * wait(d1) + 10..50 us
+  //   row 0    2 * wait(d0) + W + wait(d1)        (RAM_FLAG_LONG_EARLY: two early waits)
+  //   last     2 * wait(d1) + R + wait(writeTime)
+  // with wait(n) = 1.005 * 20n + 15 us (call and millis ISR; LA: 146 -> 2952 us, 208 ->
+  // 4198 us). delays[1] 129 -> steady ~16.06 ms (16.01-16.13 over the measured W/R
+  // spread) = 100.1-100.8% of 16 ms. Row 0 stands in for wait(d1) + R = ~8.37 ms, more
+  // than 255 steps hold, hence the flag: 2 * 208 -> ~16.08 ms. writeTime stands in for W:
+  // 252 -> last row ~16.04 ms. Extrapolated, NOT yet measured on a 4Mx1 (LA).
+  // With 1K refresh, opening row r also refreshes r ^ 1024 (A10 is no refresh address);
+  // the pipeline (dr 1, rows in order) never holds r and r ^ 1024 at once, so that does
+  // not shorten any row's aging.
+  { 1, 2048, 2048, RAM_FLAG_LONG_EARLY, { 208, 129 }, 252 },
+  // 514410 (5.3.0, TC514410 write-per-bit): everything as the 514400 -- /WE is high at
+  // every RAS fall in the 20-pin paths, so the mask is never armed there. Only
+  // senseWPB_20Pin arms it, on one cell.
+  { 5, 1024, 1024, 0, { 94, 31 }, 60 },
   // T_2114 has NO row here — the SRAM path uses nothing but ramNames[T_2114].
 };
 
@@ -388,7 +424,7 @@ struct RAM_Definition ramTypes[] = {
  * Defines success indication pattern for each RAM type.
  * Pattern consists of two components:
  *   - Green blinks: Primary success indicator (1-4 blinks)
- *   - Orange blinks: Secondary type identifier (1-8 blinks)
+ *   - Orange blinks: Secondary type identifier (1-9 blinks)
  */
 /**
  * Success Blink Pattern Table (packed: high nibble = green, low nibble = orange)
@@ -396,10 +432,10 @@ struct RAM_Definition ramTypes[] = {
  * Maps each RamType enum to its unique LED pattern.
  *
  * Pattern Organization:
- *   16-pin chips: 1 green + variable orange (1-8; 5 and 6 are the half-good codes, so
- *                 the 82S16/82S17 continue at 7 and 8)
- *   18-pin chips: 2 green + variable orange (1-5)
- *   20-pin chips: 3 green + variable orange (1-4)
+ *   16-pin chips: 1 green + variable orange (1-9; 5 and 6 are the half-good codes, so
+ *                 the 82S16/82S17 continue at 7 and 8, the 41258 at 9)
+ *   18-pin chips: 2 green + variable orange (1-6)
+ *   20-pin chips: 3 green + variable orange (1-5)
  *   Adapter chips: 4 green + variable orange (1-2)
  *
  * Half-good chips (via halfGoodBlink, not in this table):
@@ -420,6 +456,9 @@ const uint8_t ledPatterns[] PROGMEM = {
   0x14,  // T_4816    - 16Kx1        16-pin
   0x42,  // T_4027    - 4Kx1         20-pin via adapter
   0x11,  // T_4164_2MS - 4164 with 2ms retention (same LED as 4164)
+  0x19,  // T_41258   - 256K-SC      16-pin Static Column (5.3.0)
+  0x26,  // T_414000  - 4Mx1         18-pin (5.3.0)
+  0x35,  // T_514410  - 1M-WPB       20-pin Write per Bit (5.3.0)
   0x24,  // T_2114    - 1Kx4 SRAM    18-pin, rotated
   0x25,  // T_2147    - 4Kx1 SRAM    18-pin, rotated
   0x17,  // T_82S16   - 256x1 SRAM   16-pin, rotated, three-state
@@ -492,6 +531,17 @@ void invertRandomTable(void) {
  * ramTypes[] are therefore calibrated against the actual code timing — any
  * speed change in the writeRow / checkRow paths requires re-calibration.
  */
+// The early-row wait of retentionTail: delays[0], twice with RAM_FLAG_LONG_EARLY (414000,
+// one wait of at most 255 steps is too short there, see common.h). Out of line (5.3.0):
+// inside retentionTail the flag test moved its register allocation and cost every row of
+// every type 3 cycles; this way only the early rows pay a call (~1 us, row 0 of most types).
+static void __attribute__((noinline)) earlyWait(void) {
+  const RAM_Definition *t = &ramTypes[type];
+  uint8_t n = (t->flags & RAM_FLAG_LONG_EARLY) ? 2 : 1;
+  do delayMicroseconds(t->delays[0] * 20);
+  while (--n);
+}
+
 void retentionTail(uint16_t row, uint16_t last_row, uint8_t patNr,
                    void (*check)(uint16_t row, uint8_t patNr)) {
   uint8_t delRows = ramTypes[type].delayRows;
@@ -510,8 +560,8 @@ void retentionTail(uint16_t row, uint16_t last_row, uint8_t patNr,
     delayMicroseconds(ramTypes[type].delays[1] * 20);
     check(row - delRows, patNr);
   } else {
-    // Early rows: nothing pending yet, just age.
-    delayMicroseconds(ramTypes[type].delays[0] * 20);
+    // Early rows: nothing pending yet, just age (earlyWait, see there).
+    earlyWait();
   }
 }
 
@@ -623,32 +673,6 @@ uint16_t adc_read(uint8_t channel) {
 // DRAM INITIALIZATION
 //=======================================================================================
 
-/**
- * Initialize DRAM with 8 RAS-only refresh cycles
- *
- * Performs mandatory DRAM initialization sequence as specified in all DRAM datasheets.
- * RAS-only refresh (ROR) cycles are required after power-up to:
- *   - Initialize internal refresh counters
- *   - Stabilize sense amplifiers
- *   - Prepare memory array for normal operation
- *
- * Sequence:
- *   1. Configure RAS and CAS pins as outputs
- *   2. Set both signals HIGH (inactive)
- *   3. Perform 8 RAS cycles (pulse RAS LOW then HIGH)
- *   4. Leave RAS and CAS HIGH (inactive)
- *
- * Timing:
- *   - 250μs initial delay allows power supply to stabilize
- *   - RAS pulses use digitalWrite (approximately 4-5μs per transition)
- *   - No minimum delay between RAS pulses required for initialization
- *
- * @param RASPin Arduino pin number connected to RAS signal
- * @param CASPin Arduino pin number connected to CAS signal
- *
- * @note Must be called before any read/write operations
- * @note Called once during setup() for each pin configuration mode
- */
 // ---- Compact direct-port replacements for digitalWrite/pinMode/digitalRead ----
 // ATmega328P Arduino pin numbering: D0-D7=PORTD, D8-D13=PORTB, A0-A5=PORTC.
 // These replace the Arduino API (and its PROGMEM pin tables, ~445 B total) in the
@@ -690,6 +714,31 @@ static uint8_t pRead(uint8_t p) {
   return (*pReg(p) & pMask) ? 1 : 0;
 }
 
+/**
+ * Initialize DRAM with 8 RAS-only refresh cycles
+ *
+ * Performs mandatory DRAM initialization sequence as specified in all DRAM datasheets.
+ * RAS-only refresh (ROR) cycles are required after power-up to:
+ *   - Initialize internal refresh counters
+ *   - Stabilize sense amplifiers
+ *   - Prepare memory array for normal operation
+ *
+ * Sequence:
+ *   1. Set RAS and CAS HIGH (inactive), then make both pins outputs
+ *   2. Perform 8 RAS cycles (pulse RAS LOW then HIGH)
+ *   3. Leave RAS and CAS HIGH (inactive)
+ *
+ * Timing:
+ *   - No initial delay: power is stable since boot (see the comment in the body)
+ *   - RAS pulses use pWrite (direct port access, no digitalWrite)
+ *   - No minimum delay between RAS pulses required for initialization
+ *
+ * @param RASPin Arduino pin number connected to RAS signal
+ * @param CASPin Arduino pin number connected to CAS signal
+ *
+ * @note Must be called before any read/write operations
+ * @note Called once during setup() for each pin configuration mode
+ */
 void initRAM(uint8_t RASPin, uint8_t CASPin) {
   // Power stabilization already happened during Arduino boot / setup() — no
   // additional delays needed here. The 8 RAS-only refresh cycles below satisfy
@@ -720,19 +769,17 @@ void initRAM(uint8_t RASPin, uint8_t CASPin) {
  *
  * Chip name can be either:
  *   - PROGMEM string from ramNames[] (e.g., after type detection)
- *   - Custom F() string (e.g., "4164/4532?" during ambiguous detection)
+ *   - Custom F() string (e.g., "4164 or 32Kx1" while 32K detection is on)
  *
  * Uses page buffer mode (U8G2 suffix _2, 256-byte buffer) to minimize RAM usage.
- * Display updates only when OLED is defined in common.h.
  *
  * @param chipName PROGMEM string (via __FlashStringHelper) with chip designation
  *
  * Example usage:
- *   writeRAMType(F("4164/4532?"));  // During ambiguous detection
+ *   writeRAMType(F("4164 or 32Kx1"));  // While 32K detection is on
  *   writeRAMType(RAM_NAME());                     // After confirmed type
  */
 void writeRAMType(const __FlashStringHelper *chipName) {
-#ifdef OLED
   OLED_BEGIN()
   display.setFont(M_Font);
   setCur(30, 16);
@@ -744,7 +791,6 @@ void writeRAMType(const __FlashStringHelper *chipName) {
   setCur(4, 61);
   display.print(F("Checking..."));
   OLED_END();
-#endif
 }
 
 //=======================================================================================
@@ -1178,14 +1224,14 @@ void setupLED() {
  *     Cause: No chip in socket or chip not making contact
  *
  *   Type 1 - Address Line Error:
- *     OLED:  "Row/Col address Line=An" (n = 0-15 for row, 16-31 for col)
- *            or "Decoder Err" if code > 32
- *     LED:   1 RED, n ORANGE (n = code, typically 0-15)
+ *     OLED:  "Addressline An" (code 0-15 = row line n, 16-31 = column line n + 16)
+ *            or "Decoder Alias R"/"Decoder Alias C" if code > 32 (code = 'R'/'C')
+ *     LED:   1 RED, n ORANGE (n = address line 0-10; 9 = alias R, 10 = alias C)
  *     Cause: Address line stuck or disconnected
  *
  *   Type 2 - Pattern Test Failure (checkerboard passes 0-1):
  *     OLED:  "Error Checkerboard"
- *     LED:   2 RED, 1/2 ORANGE (1 = pass 0 up, 2 = pass 1 down)
+ *     LED:   2 RED, 1/2 ORANGE (1 = pass 0, 2 = pass 1)
  *     Cause: Memory cell / coupling failure during checkerboard testing
  *
  *   Type 3 - Retention / Random Pattern Error (patterns 4-5):
@@ -1208,11 +1254,22 @@ void setupLED() {
  *     LED:   3 RED, 0 ORANGE (no orange — distinct from ground short)
  *     Cause: Two address lines shorted to each other
  *
- *   Type 7 - SRAM Functional Fault (2114/2147, chip present but failed its test):
+ *   Type 7 - SRAM Functional Fault (2114/2147/82S16/82S17, chip present but failed
+ *            its test):
  *     OLED:  "SRAM Error"  (the sub-test number is intentionally not shown)
  *     LED:   4 RED, n ORANGE  (n = sub-test: 1/2 = _CS(_CE)/_WE control, 3-7 = March C- M1-M5)
- *     Cause: A detected 2114 or 2147 SRAM failed a control-signal or memory-cell test
- *            (distinct from Type 0 "no RAM", since the chip *was* detected)
+ *     Cause: A detected 2114, 2147 or 82S16/82S17 failed a control-signal or memory-cell
+ *            test (distinct from Type 0 "no RAM", since the chip *was* detected)
+ *
+ *   Type 8 - Pin Tied to VCC (probeBit in shortCheck):
+ *     OLED:  "Short Pin n" (the same screen as Type 4)
+ *     LED:   5 RED, n ORANGE (n = physical pin number)
+ *     Cause: Socket pin shorted to VCC
+ *
+ *   Type 9 - Write-per-bit Mask Fault (514410, senseWPB_20Pin):
+ *     OLED:  "Error Write/Bit"
+ *     LED:   2 RED, 9 ORANGE
+ *     Cause: The part reacts to the write-per-bit mask, but not correctly on every bit
  *
  * LED Timing Constants (from common.h):
  *   BLINK_ON_MS:     500ms - Standard blink on duration
@@ -1223,13 +1280,11 @@ void setupLED() {
  *   FAST_BLINK_MS:   200ms - Fast blink for config error (ConfigFail)
  *
  * @param code Error detail code (interpretation depends on error type)
- * @param error Error type (0-7 as described above)
+ * @param error Error type (0-9 as described above)
  *
  * @note Function never returns - enters infinite LED blink loop
- * @note OLED display only updates when OLED is defined in common.h
  * @note After displaying error, calls setupLED() to prepare for blinking
  */
-#ifdef OLED
 // Render a standard error screen: centered icon at (50,33) + message at (x,54),
 // optionally followed by a numeric value (val < 0 = none). Shared by error() to
 // avoid repeating the firstPage/nextPage block for every error type.
@@ -1247,10 +1302,8 @@ static void errScreen(const uint8_t *icoFont, char ico, uint8_t x,
   else if (val >= 0) printNum(val);
   OLED_END();
 }
-#endif
 
 void error(uint8_t code, uint8_t error) {
-#ifdef OLED
   switch (error) {
     case 0:  // No RAM detected in socket
       errScreen(custom_embedded_icons, 'G', 4, F("Defect or no RAM!"), -1);
@@ -1263,7 +1316,7 @@ void error(uint8_t code, uint8_t error) {
       display.print(F("B"));
       display.setFont(M_Font);
       setCur(15, 54);
-      // code > 32 comes from marchError(): no single line to blame, the row ('R') or
+      // code > 32 comes from marchScan(): no single line to blame, the row ('R') or
       // column ('C') decoder maps two addresses onto one cell.
       if (code > 32) {
         display.print(F("Decoder Alias "));
@@ -1289,7 +1342,7 @@ void error(uint8_t code, uint8_t error) {
         errScreen(custom_check_icons, 'B', 8, F("Error RandomData"), -1);
       break;
 
-    case 8:  // Pin tied to VCC (vccProbe)
+    case 8:  // Pin tied to VCC (probeBit in shortCheck)
     case 4:  // Pin shorted to ground
       // ONE screen for both: a short is a short, and which rail it runs to changes
       // nothing about where to put the probe. "Short Pin <signal>" wherever the socket
@@ -1309,8 +1362,11 @@ void error(uint8_t code, uint8_t error) {
              // encoded on the LED as the orange count. "SRAM Error" centered: 10*7=70px.
       errScreen(custom_check_icons, 'B', 29, F("SRAM Error"), -1);
       break;
+
+    case 9:  // 514410 write-per-bit mask does not work (senseWPB_20Pin). 15 chars = 105 px.
+      errScreen(custom_check_icons, 'B', 11, F("Error Write/Bit"), -1);
+      break;
   }
-#endif
 
   setupLED();  // Prepare LED pins for error indication
 
@@ -1330,7 +1386,7 @@ void error(uint8_t code, uint8_t error) {
       // Columns are encoded b+16 by all three modules; decode them like the OLED
       // branch does. Before, column A0-A4 blinked 16-20x and A5+ blinked 0x, the
       // latter indistinguishable from row A0.
-      // > 32 = decoder alias (marchError): 9 orange for the row axis, 10 for the column.
+      // > 32 = decoder alias (marchScan): 9 orange for the row axis, 10 for the column.
       orangeCount = (code > 32) ? (code == 'R' ? 9 : 10) : (code >= 16 ? (uint8_t)(code - 16) : code);
       break;
     case 2:  // Pattern error - 2 red, pattern-based orange
@@ -1353,13 +1409,17 @@ void error(uint8_t code, uint8_t error) {
       redBlinks = 2;
       orangeCount = 8;
       break;
-    case 7:  // SRAM (2114/2147) functional fault - 4 red, sub-test orange
+    case 7:  // SRAM (2114/2147/82S16/82S17) functional fault - 4 red, sub-test orange
       redBlinks = 4;
       orangeCount = (code > 0 && code <= 20) ? code : 0;
       break;
     case 8:  // VCC short - 5 red, pin orange (the GND short is 3 red)
       redBlinks = 5;
       orangeCount = (code > 0 && code <= 20) ? code : 0;
+      break;
+    case 9:  // Write-per-bit fault (514410) - 2 red, 9 orange (data family, after 7/8)
+      redBlinks = 2;
+      orangeCount = 9;
       break;
   }
 
@@ -1487,7 +1547,6 @@ void printTestOK(const __FlashStringHelper *s) {
   OLED_END();
 }
 
-#ifdef OLED
 /**
  * Fast loop-mode optimisation: refresh ONLY the two tile rows holding the RUN
  * counter digits (y=16..31, OLED tile rows 2-3) instead of cycling through all
@@ -1544,7 +1603,6 @@ static void updateCBRCountdownOLED(uint8_t sec) {
   printNum(sec);
   flushValueTiles();
 }
-#endif
 
 // Shared CBR refresh phase for the loop-mode refresh-COUNTER test (called from the
 // checkerboard pass of each CBR-capable pin class via a function pointer). Refreshes the
@@ -1561,13 +1619,11 @@ static void updateCBRCountdownOLED(uint8_t sec) {
 // Each pass_X(0, true) caller invokes this right before the pass.
 void cbrScreenPrep(void) {
   setLED(LED_OFF);  // red LED off during the long refresh (else it looks like an error)
-#ifdef OLED
   // STANDARD success/loop screen (checkmark + centered chip name); the per-second
   // countdown overlays the value region. testOK() restores the RUN number afterwards.
   printTestOK(RAM_NAME());
   updateCBRCountdownOLED(60);
   setLED(LED_OFF);  // printTestOK / update drove PB4/PB5 -> LEDs off again
-#endif
 }
 
 // One complete refresh sweep through the supplied CBR cycle. 1024 cycles reach every row
@@ -1582,14 +1638,11 @@ void cbrRefreshPhase(void (*cbr)()) {
   setLED(LED_OFF);  // screen itself was already prepared by cbrScreenPrep (pre-write)
   uint32_t t0 = millis();
   uint32_t tEnd = t0 + 60000UL;
-#ifdef OLED
   uint32_t nextTick = t0 + 1000UL;  // division-free 1 Hz threshold (was a 32-bit
   uint8_t sec = 60;                 // divide PER ITERATION -> ~60 us/CBR cadence)
-#endif
   for (;;) {
     uint32_t now = millis();
     if ((int32_t)(now - tEnd) >= 0) break;
-#ifdef OLED
     if ((int32_t)(now - nextTick) >= 0) {
       nextTick += 1000UL;
       // 5.1.3: the countdown is sent in two short pieces with a full refresh sweep around
@@ -1620,7 +1673,6 @@ void cbrRefreshPhase(void (*cbr)()) {
       setLED(LED_OFF);  // the OLED update drove PB4/PB5 -> turn the LEDs back off
       cbrSweep(cbr);
     }
-#endif
     cbr();
     delayMicroseconds(8);  // steady cadence ~10-12 us/CBR, inside the 15.625 us budget
   }
@@ -1650,9 +1702,10 @@ void cbrRefreshPhase(void (*cbr)()) {
  *
  * Complete Pattern Reference:
  *   1G-1O: 4164    | 1G-2O: 41256   | 1G-3O: 41257   | 1G-4O: 4816
- *   1G-7O: 82S16   | 1G-8O: 82S17
+ *   1G-7O: 82S16   | 1G-8O: 82S17   | 1G-9O: 41258
  *   2G-1O: 4416    | 2G-2O: 4464    | 2G-3O: 411000  | 2G-4O: 2114    | 2G-5O: 2147
- *   3G-1O: 514256  | 3G-2O: 514400  | 3G-3O: 514258  | 3G-4O: 514402
+ *   2G-6O: 414000
+ *   3G-1O: 514256  | 3G-2O: 514400  | 3G-3O: 514258  | 3G-4O: 514402  | 3G-5O: 514410
  *   4G-1O: 4116    | 4G-2O: 4027
  *   Half-good (halfGoodBlink): 1G-5O: TMS4532 | 1G-6O: MSM3732 | both: ambig
  *
@@ -1668,11 +1721,9 @@ void cbrRefreshPhase(void (*cbr)()) {
  *
  * @note Function never returns - enters infinite LED blink loop
  * @note Global variable 'type' must be set to valid RamType enum value
- * @note OLED display only updates when OLED is defined in common.h
  * @note Called by test functions after all patterns pass successfully
  */
 void testOK(void) {
-#ifdef OLED
   // Display strategy:
   //   - First call (s_runCount == 1): full screen render via printTestOK.
   //   - Subsequent loop iterations: only the counter region needs updating,
@@ -1684,11 +1735,9 @@ void testOK(void) {
   } else {
     printTestOK(RAM_NAME());
   }
-#endif
   // Loop / stress mode: keep iterating until LOOP_RUN_LIMIT is reached, then
   // fall through to the steady success-blink so the rig halts gracefully with
-  // the final RUN counter still on screen. NOTE: deliberately OUTSIDE the
-  // #ifdef OLED block — loop mode must work in non-OLED builds too.
+  // the final RUN counter still on screen.
   if (CFG_LOOP_ACTIVE && s_runCount < LOOP_RUN_LIMIT) {
     s_runCount++;
     if (++s_runMod10 == 10) s_runMod10 = 0;
@@ -1799,7 +1848,6 @@ void loadConfig(void) {
   g_config = eeprom_read_byte((const uint8_t *)0);
 }
 
-#ifdef OLED
 /**
  * Read the three DIP switches as a packed 3-bit value
  *
@@ -1858,7 +1906,6 @@ static void renderConfigPage(void) {
   display.print(F("Toggle -> RESET"));
   OLED_END();
 }
-#endif  // OLED
 
 /**
  * Enter the EEPROM configuration page (never returns)
@@ -1884,7 +1931,6 @@ static void renderConfigPage(void) {
  *   6. Exit only via hardware RESET — the function loops forever.
  */
 void enterConfigMode(void) {
-#ifdef OLED
   // ---------- ENTRY SPLASH (same pattern as selfCheck) ----------
   // QR code + "Setup" + version string, accompanied by a 2.5 s
   // police-light effect so the user can confirm they intentionally
@@ -1928,16 +1974,6 @@ void enterConfigMode(void) {
     refDIPs = dips;
     renderConfigPage();
   }
-#else
-  // No OLED -> just halt; settings cannot be configured without display.
-  setupLED();
-  while (true) {
-    setLED(LED_RED);
-    delay(500);
-    setLED(LED_OFF);
-    delay(500);
-  }
-#endif
 }
 
 //=======================================================================================

@@ -6,10 +6,12 @@
 // - 4416 (16Kx4, 8 address lines, 4ms refresh)
 // - 4464 (64Kx4, 8 address lines, 4ms refresh)
 // - 411000 (1Mx1, 10 address lines, 8ms refresh, alternative pinout)
+// - 414000 (4Mx1, 11 address lines, 16ms refresh, the 411000 pinout with A10 on pin 4; 5.3.0)
+// - 2114 (1Kx4 SRAM) and 2147 (4Kx1 SRAM), both inserted rotated by 180°
 //
-// Two distinct interfaces are supported:
+// Two distinct DRAM interfaces are supported:
 // 1. Standard 18-pin (4416/4464): 4-bit data bus with separate control signals
-// 2. Alternative 18-pin (411000): 1-bit data bus with different pin mapping
+// 2. Alternative 18-pin (411000, 414000): 1-bit data bus with different pin mapping
 //
 // Key features:
 // - Inline assembly for fast address/data manipulation (standard interface)
@@ -69,7 +71,7 @@ extern const uint8_t CAS_18PIN;  // Column Address Strobe
 //   OE  = PC0 (Output Enable)
 //
 // Data Lines (4-bit bus):
-//   D0 = PC1   D1 = PB0   D2 = PB3   D3 = PC3
+//   D0 = PC1   D1 = PB3   D2 = PB0   D3 = PC3
 //
 // Critical Timing (per DRAM datasheets):
 //   t_RAS->CAS: 150-200ns minimum (RAS to CAS delay)
@@ -110,6 +112,8 @@ extern const uint8_t CAS_18PIN_ALT;  // Column Address Strobe for 411000 - Analo
 //   A7       = PB4
 //   A8       = PB2
 //   A9       = PB0
+//   A10      = PB1, INVERTED (414000 only, 5.3.0). Chip pin 4 is TF on a 1Mx1 and must
+//              stay high there: every 10-bit address drives PB1 high (lut_18Pin_High).
 //
 // Control Lines:
 //   RAS = PB3 (Row Address Strobe)
@@ -139,6 +143,11 @@ extern const uint8_t CAS_18PIN_ALT;  // Column Address Strobe for 411000 - Analo
 // The internal D-bit to IO-line order is arbitrary (write and read use one
 // consistent permutation). Verify against schematic if a nibble reads scrambled.
 
+// 2147 (5.2.0), rotated the same way, separate Din/Dout (see 18Pin.cpp sram2147_*):
+//   A0=PD5  A1=PD6  A2=PD7  A3=PB4  A4=PB2  A5=PB0
+//   A6=PB3  A7=PB1  A8=PC4  A9=PD0  A10=PD1 A11=PD2
+//   Dout=PC2  _WE=PC3  _CE=PC0  Din=PC1
+
 // The ADDR_MASK_* / IO_MASK_* 2114 port masks are defined file-locally in 18Pin.cpp
 // (next to the 2114 driver). The stale duplicates that used to live here were removed
 // in 5.0.3 — they shadowed the .cpp values (and held an outdated pin mapping), which
@@ -149,11 +158,11 @@ extern const uint8_t CAS_18PIN_ALT;  // Column Address Strobe for 411000 - Analo
 // 18-PIN LOOKUP TABLE STRUCTURES
 //=======================================================================================
 
-// Split lookup tables for alternative 18-pin interface (411000)
-// Optimized storage: high bits in an 8-byte LUT; low bits (A1-A6) computed
-// arithmetically in setAddr_18Pin_Alt (vs 1024 bytes for a combined table).
+// Split lookup tables for alternative 18-pin interface (411000, 414000)
+// Optimized storage: high bits in a 16-byte LUT; low bits (A1-A6) computed
+// arithmetically in setAddr_18Pin_Alt (vs 2048 bytes for a combined table).
 // Defined in 18Pin.cpp
-extern const uint8_t PROGMEM lut_18Pin_High[8];    // Upper 3 bits (A7-A9) -> PORTB (8 bytes)
+extern const uint8_t PROGMEM lut_18Pin_High[16];   // A7-A9 and inverted A10 -> PORTB (16 bytes)
 
 //=======================================================================================
 // 18-PIN FUNCTION PROTOTYPES
@@ -169,10 +178,11 @@ extern const uint8_t PROGMEM lut_18Pin_High[8];    // Upper 3 bits (A7-A9) -> PO
  * 2. Chip type identification (4416/4464 for standard, 411000 for alternative)
  * 3. Address line verification
  * 4. Pattern testing (checkerboard coupling 0-1 + pseudo-random 4-5)
- * 5. Retention time testing with refresh timing verification
+ * 5. Retention time testing; in loop mode every 10th run also the ~60 s CBR
+ *    refresh-counter test (4464, 411000/414000)
  *
- * The function never returns during normal operation - it ends by calling
- * testOK() for success or error() for failures, both of which loop infinitely.
+ * The function never returns: error() blinks its code forever, and so does testOK()
+ * in single mode; in loop mode testOK() returns and the test runs again.
  */
 void test_18Pin(void);
 
@@ -206,17 +216,18 @@ void sense4464_18Pin(void);
 /**
  * Verify all address lines and decoders function correctly (4416/4464)
  *
- * Tests each address bit (row and column) independently by:
- * 1. Writing different patterns to addresses that differ by one bit
- * 2. Reading back and verifying no crosstalk or stuck address lines
- * 3. Ensuring all address decoder logic works properly
+ * 1. checkAddressShorts: every address pin is driven low in turn; another one reading
+ *    low too is a short between two address lines (error 6).
+ * 2. Decoder-alias march (marchAxes with march18Pin, MATS+ over the row axis, then the
+ *    column axis): a dead or stuck A<b> trips at address 2^b ("Addressline A<b>"),
+ *    any other alias reads "Decoder Alias R/C".
  */
 void checkAddressing_18Pin(void);
 
 /**
  * Perform RAS-only refresh cycle for specified row (4416/4464)
  *
- * @param row Row address to refresh (0-63 for 4416, 0-255 for 4464)
+ * @param row Row address to refresh (0-255, 4416 and 4464)
  */
 void rasHandling_18Pin(uint8_t row);
 
@@ -225,18 +236,18 @@ void rasHandling_18Pin(uint8_t row);
  *
  * Performs optimized page mode write of random data to all columns in a row.
  * Supports 4-bit data bus with column-by-column testing. Only used for the
- * pseudo-random patterns (the checkerboard passes run through checkerRow_18Pin).
+ * pseudo-random patterns (the checkerboard passes run through pass_18Pin on the 4464
+ * and pass_4416_LAG on the 4416).
  *
- * @param row Row address to write (0-63 for 4416, 0-255 for 4464)
+ * @param row Row address to write (0-255, 4416 and 4464)
  * @param patNr Pattern number (4 = random, 5 = random inverted)
- * @param width Number of columns to write (64 for 4416, 256 for 4464)
  */
 void writeRow_18Pin(uint16_t row, uint8_t patNr);  // random + retention (4-5), 5.0.3
 
 /**
  * Perform RAS-only refresh on specified row (4416/4464)
  *
- * @param row Row address to refresh (0-63 for 4416, 0-255 for 4464)
+ * @param row Row address to refresh (0-255, 4416 and 4464)
  */
 void refreshRow_18Pin(uint16_t row);
 
@@ -245,11 +256,8 @@ void refreshRow_18Pin(uint16_t row);
  *
  * Reads back and verifies previously written random data using 4-bit data bus.
  *
- * @param width Number of columns to verify (64 for 4416, 256 for 4464)
- * @param row Row address to verify (0-63 for 4416, 0-255 for 4464)
+ * @param row Row address to verify (0-255, 4416 and 4464)
  * @param patNr Pattern number being verified (4 = random, 5 = random inverted)
- * @param init_shift Initial bit rotation offset for pattern
- * @param errorNr Error code to report if verification fails
  */
 void checkRow_18Pin(uint16_t row, uint8_t patNr);  // retention read-back (4-5), 5.0.3
 
@@ -269,22 +277,23 @@ void configDataIn_18Pin(void);
  * Detect RAM capacity for alternative 18-pin interface (411000)
  *
  * Verifies that this is a 411000 (1Mx1) DRAM by testing address line A9.
- * Sets the global 'type' variable to T_411000.
+ * Sets the global 'type' variable to T_411000, or to T_414000 (5.3.0) when A10 on
+ * PB1 decodes on both axes (senseA10_18Alt in 18Pin.cpp).
  */
 void sense411000_18Pin_Alt(void);
 
 /**
- * Verify all address lines and decoders function correctly (411000)
+ * Verify all address lines and decoders function correctly (411000/414000)
  *
- * Tests each address bit (row and column) independently for 10-bit addressing.
- * Similar to 16-pin checkAddressing but adapted for alternative pinout.
+ * checkAddressShorts, then the decoder-alias march (marchAxes with march18Alt) over
+ * 10 address bits, 11 on the 414000 (A10 on PB1), as for the 4416/4464 above.
  */
 void checkAddressing_18Pin_Alt(void);
 
 /**
  * Perform RAS-only refresh cycle for specified row (411000)
  *
- * @param row Row address to refresh (0-1023 for 411000)
+ * @param row Row address to refresh (0-1023 for 411000, 0-2047 for 414000)
  */
 void rasHandling_18Pin_Alt(uint16_t row);
 
@@ -293,9 +302,9 @@ void rasHandling_18Pin_Alt(uint16_t row);
  *
  * Performs optimized page mode write similar to 16-pin implementation
  * but using alternative interface pinout and lookup tables. Only used for the
- * pseudo-random patterns (the checkerboard runs through checkerboardTest_18Pin_Alt).
+ * pseudo-random patterns (the checkerboard runs through pass_18Alt).
  *
- * @param row Row address to write (0-1023 for 411000)
+ * @param row Row address to write (0-1023 for 411000, 0-2047 for 414000)
  * @param patNr Pattern number (4 = random, 5 = random inverted)
  */
 void writeRow_18Pin_Alt(uint16_t row, uint8_t patNr);  // random + retention (4-5), 5.0.3
@@ -305,16 +314,15 @@ void writeRow_18Pin_Alt(uint16_t row, uint8_t patNr);  // random + retention (4-
  *
  * Reads back and verifies previously written random data using 1-bit data bus.
  *
- * @param row Row address to verify (0-1023 for 411000)
+ * @param row Row address to verify (0-1023 for 411000, 0-2047 for 414000)
  * @param patNr Pattern number being verified (4 = random, 5 = random inverted)
- * @param check Error code to report if verification fails (2=pattern, 3=retention)
  */
 void checkRow_18Pin_Alt(uint16_t row, uint8_t patNr);  // retention read-back (4-5), 5.0.3
 
 /**
  * Perform RAS-only refresh on specified row (411000)
  *
- * @param row Row address to refresh (0-1023 for 411000)
+ * @param row Row address to refresh (0-1023 for 411000, 0-2047 for 414000)
  */
 void refreshRow_18Pin_Alt(uint16_t row);
 
@@ -330,7 +338,7 @@ void refreshRow_18Pin_Alt(uint16_t row);
  *
  * Address Bit Mapping:
  *   A0 → PB2   A1 → PB4   A2 → PD7   A3 → PD6
- *   A4 → PD5   A5 → PD4   A6 → PD3   A7 → PD2
+ *   A4 → PD2   A5 → PD1   A6 → PD0   A7 → PD5
  *
  * @param addr 8-bit address value (0-255 for row/column addressing)
  */
@@ -405,7 +413,7 @@ static inline __attribute__((always_inline, hot)) void setAddr18Pin(uint8_t addr
  * Marked __attribute__((always_inline, hot)) for maximum performance.
  *
  * Data Bit Mapping:
- *   D0 → PC1   D1 → PB0   D2 → PB3   D3 → PC3
+ *   D0 → PC1   D1 → PB3   D2 → PB0   D3 → PC3
  *
  * @param data 4-bit data value (uses lower 4 bits: 0x0-0xF)
  */
@@ -449,7 +457,7 @@ static inline __attribute__((always_inline, hot)) void setData18Pin(uint8_t data
  * Marked __attribute__((always_inline, hot)) for maximum performance.
  *
  * Data Bit Mapping (input):
- *   D0 ← PC1   D1 ← PB0   D2 ← PB3   D3 ← PC3
+ *   D0 ← PC1   D1 ← PB3   D2 ← PB0   D3 ← PC3
  *
  * @return 4-bit data value (0x0-0xF)
  */
@@ -494,16 +502,17 @@ static inline __attribute__((always_inline, hot)) uint8_t getData18Pin(void) {
 //=======================================================================================
 
 /**
- * Set address using split lookup tables for alternative 18-pin interface (411000)
+ * Set address for the alternative 18-pin interface (411000/414000)
  *
- * Uses optimized split lookup tables similar to 16-pin implementation.
- * - Low table: 128 entries for A0-A6 (PORTD)
- * - High table: 8 entries for A7-A9 (PORTB)
+ * A0 goes to PC4 by SBI/CBI, A1-A6 to PORTD by two shifts (no low table), and
+ * lut_18Pin_High (16 PROGMEM entries, indexed by addr >> 7) supplies A7-A10 for PORTB.
  *
  * Address Bit Mapping:
- *   A0-A6 → PD0-PD6   A7 → PB0   A8 → PB2   A9 → PB4
+ *   A0 → PC4   A1-A3 → PD0-PD2   A4-A6 → PD5-PD7
+ *   A7 → PB4   A8 → PB2   A9 → PB0
+ *   A10 → PB1, inverted (PB1 = !A10): high for every 411000 address (TF inactive)
  *
- * @param addr 10-bit address value (0-1023 for 411000)
+ * @param addr 11-bit address value (0-1023 for 411000, 0-2047 for 414000)
  */
 void setAddr_18Pin_Alt(uint16_t addr);
 
@@ -511,7 +520,10 @@ void setAddr_18Pin_Alt(uint16_t addr);
 // Presence Check for 2114 SRAM
 bool ram_present_2114(void);
 
-// Address-line check (physical short + walking-bit functional test) for 2114 SRAM
+// Presence Check for 2147 SRAM (runs before every other 18-pin probe)
+bool ram_present_2147(void);
+
+// Address-line short check for 2114 SRAM (the March C- covers the decoder)
 void checkAddressing_2114(void);
 
 // _CS / _WE functional check for 2114 SRAM

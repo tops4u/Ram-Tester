@@ -68,7 +68,10 @@
   Use 16 Bit mode for any display with more than 240 pixel in one 
   direction.
 */
-#define U8G2_16BIT
+/* Ram Tester 5.3.0: 8-bit mode. The 128x64 SSD1306 needs no coordinate above 255, and
+   16-bit coordinates cost 656 bytes of flash. Every string on screen ends below x = 128
+   and the centring in printTestOK() never goes negative (longest text 17 characters). */
+//#define U8G2_16BIT
 
 
 /* always enable U8G2_16BIT on 32bit environments, see issue https://github.com/olikraus/u8g2/issues/1222 */
@@ -87,6 +90,21 @@
 //#define U8G2_USE_DYNAMIC_ALLOC
 
 /* U8g2 feature selection, see also https://github.com/olikraus/u8g2/wiki/u8g2optimization */
+
+/* Ram Tester 5.3.0: three features the firmware never uses are switched off (flash,
+   measured on the 5.3.0 build: font rotation 738, clip window 352, unicode 182 bytes;
+   together with the 8-bit mode above 1524 bytes, RAM 27 bytes). Text is only drawn
+   left to right (no setFontDirection), no clip window is set, and print() decodes ASCII
+   anyway (cpp_next_cb = u8x8_ascii_next); the fonts hold codes below 128 only.
+   Checked in the cycle-exact simulator (tools/run_screens.py): the I2C byte stream of
+   42 screens and both value-tile updates is identical to the build without these
+   switches, and rendering is 5.5-11% faster (CBR countdown digits 2.40 -> 1.64 ms).
+   U8G2_WITHOUT_INTERSECTION would save another 110 bytes but makes full screens up to
+   7.5% slower (every glyph decoded on every page); U8G2_WITH_HVLINE_SPEED_OPTIMIZATION
+   stays (16 bytes). */
+#define U8G2_WITHOUT_FONT_ROTATION
+#define U8G2_WITHOUT_CLIP_WINDOW_SUPPORT
+#define U8G2_WITHOUT_UNICODE
 
 /*
   The following macro enables the HVLine speed optimization.
