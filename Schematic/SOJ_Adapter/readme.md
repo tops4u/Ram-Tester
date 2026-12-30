@@ -28,6 +28,6 @@ On the V1 adapter, ZIP pin 8 of the 511000 ZIP socket is tied to VCC (TF of the 
 1. Cut the short trace on the back from ZIP pin 15 (VCC) to ZIP pin 8. ZIP pin 8 has no other connection.
 2. Solder a short wire from ZIP pin 8 to the pin of the 41256 ZIP socket that carries ZIF pin 4 (J7 pad 4 in the KiCad files).
 
-Do not skip step 1: without it the wire shorts A10 to VCC. The modified ZIP socket then works like V2 with JP1 on `A10` and needs firmware 5.3.0 or newer. The SOJ socket of a V1 adapter stays without A10.
+Do not skip step 1: without it the wire shorts A10 to VCC. The modified ZIP socket then works like V2 with JP1 on `A10` and needs firmware 5.3.0 or newer; a 514100 passes in it (checked December 2026). The SOJ socket of a V1 adapter stays without A10.
 
 Step-by-step guide: [V1_ZIP_Mod.pdf](V1_ZIP_Mod.pdf).

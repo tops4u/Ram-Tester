@@ -7,7 +7,7 @@
  *
  * - Global RAM type definitions and timing specifications
  * - LED control and error/success indication system
- * - OLED display management (when enabled)
+ * - OLED display management
  * - Ground short detection
  * - DRAM initialization routines
  * - Self-test functionality for hardware verification
@@ -59,7 +59,6 @@
  *   OLED (optional):    SCL on pin 13, SDA on pin 12 (I2C at 400kHz)
  *
  * @note OLED uses same pins as LEDs but operates on I2C protocol
- * @note Self-test functions require OLED to be enabled
  */
 
 #include "common.h"
@@ -77,10 +76,8 @@
  *   - data:  Pin 12 (LED_GREEN_PIN/PB4)
  *   - Bus speed: 400kHz for faster screen updates
  *
- * Note: Only available when OLED is defined in common.h
  * Buffer mode is fixed to _2 (256 byte page buffer, 4 passes per full refresh).
  */
-#ifdef OLED
 U8G2_SSD1306_128X64_NONAME_2_SW_I2C display(U8G2_R0, /*clock=*/13, /*data=*/12, /*reset=*/U8X8_PIN_NONE);
 
 // display.setCursor() as ONE out-of-line function (5.1.3, flash). The class method is
@@ -99,7 +96,6 @@ static void __attribute__((noinline)) printNum(uint32_t v) {
   ultoa(v, b, 10);
   display.print(b);
 }
-#endif
 
 //=======================================================================================
 // GLOBAL VARIABLE DEFINITIONS
@@ -776,7 +772,6 @@ void initRAM(uint8_t RASPin, uint8_t CASPin) {
  *   - Custom F() string (e.g., "4164 or 32Kx1" while 32K detection is on)
  *
  * Uses page buffer mode (U8G2 suffix _2, 256-byte buffer) to minimize RAM usage.
- * Display updates only when OLED is defined in common.h.
  *
  * @param chipName PROGMEM string (via __FlashStringHelper) with chip designation
  *
@@ -785,7 +780,6 @@ void initRAM(uint8_t RASPin, uint8_t CASPin) {
  *   writeRAMType(RAM_NAME());                     // After confirmed type
  */
 void writeRAMType(const __FlashStringHelper *chipName) {
-#ifdef OLED
   OLED_BEGIN()
   display.setFont(M_Font);
   setCur(30, 16);
@@ -797,7 +791,6 @@ void writeRAMType(const __FlashStringHelper *chipName) {
   setCur(4, 61);
   display.print(F("Checking..."));
   OLED_END();
-#endif
 }
 
 //=======================================================================================
@@ -1290,10 +1283,8 @@ void setupLED() {
  * @param error Error type (0-9 as described above)
  *
  * @note Function never returns - enters infinite LED blink loop
- * @note OLED display only updates when OLED is defined in common.h
  * @note After displaying error, calls setupLED() to prepare for blinking
  */
-#ifdef OLED
 // Render a standard error screen: centered icon at (50,33) + message at (x,54),
 // optionally followed by a numeric value (val < 0 = none). Shared by error() to
 // avoid repeating the firstPage/nextPage block for every error type.
@@ -1311,10 +1302,8 @@ static void errScreen(const uint8_t *icoFont, char ico, uint8_t x,
   else if (val >= 0) printNum(val);
   OLED_END();
 }
-#endif
 
 void error(uint8_t code, uint8_t error) {
-#ifdef OLED
   switch (error) {
     case 0:  // No RAM detected in socket
       errScreen(custom_embedded_icons, 'G', 4, F("Defect or no RAM!"), -1);
@@ -1378,7 +1367,6 @@ void error(uint8_t code, uint8_t error) {
       errScreen(custom_check_icons, 'B', 11, F("Error Write/Bit"), -1);
       break;
   }
-#endif
 
   setupLED();  // Prepare LED pins for error indication
 
@@ -1559,7 +1547,6 @@ void printTestOK(const __FlashStringHelper *s) {
   OLED_END();
 }
 
-#ifdef OLED
 /**
  * Fast loop-mode optimisation: refresh ONLY the two tile rows holding the RUN
  * counter digits (y=16..31, OLED tile rows 2-3) instead of cycling through all
@@ -1616,7 +1603,6 @@ static void updateCBRCountdownOLED(uint8_t sec) {
   printNum(sec);
   flushValueTiles();
 }
-#endif
 
 // Shared CBR refresh phase for the loop-mode refresh-COUNTER test (called from the
 // checkerboard pass of each CBR-capable pin class via a function pointer). Refreshes the
@@ -1633,13 +1619,11 @@ static void updateCBRCountdownOLED(uint8_t sec) {
 // Each pass_X(0, true) caller invokes this right before the pass.
 void cbrScreenPrep(void) {
   setLED(LED_OFF);  // red LED off during the long refresh (else it looks like an error)
-#ifdef OLED
   // STANDARD success/loop screen (checkmark + centered chip name); the per-second
   // countdown overlays the value region. testOK() restores the RUN number afterwards.
   printTestOK(RAM_NAME());
   updateCBRCountdownOLED(60);
   setLED(LED_OFF);  // printTestOK / update drove PB4/PB5 -> LEDs off again
-#endif
 }
 
 // One complete refresh sweep through the supplied CBR cycle. 1024 cycles reach every row
@@ -1654,14 +1638,11 @@ void cbrRefreshPhase(void (*cbr)()) {
   setLED(LED_OFF);  // screen itself was already prepared by cbrScreenPrep (pre-write)
   uint32_t t0 = millis();
   uint32_t tEnd = t0 + 60000UL;
-#ifdef OLED
   uint32_t nextTick = t0 + 1000UL;  // division-free 1 Hz threshold (was a 32-bit
   uint8_t sec = 60;                 // divide PER ITERATION -> ~60 us/CBR cadence)
-#endif
   for (;;) {
     uint32_t now = millis();
     if ((int32_t)(now - tEnd) >= 0) break;
-#ifdef OLED
     if ((int32_t)(now - nextTick) >= 0) {
       nextTick += 1000UL;
       // 5.1.3: the countdown is sent in two short pieces with a full refresh sweep around
@@ -1692,7 +1673,6 @@ void cbrRefreshPhase(void (*cbr)()) {
       setLED(LED_OFF);  // the OLED update drove PB4/PB5 -> turn the LEDs back off
       cbrSweep(cbr);
     }
-#endif
     cbr();
     delayMicroseconds(8);  // steady cadence ~10-12 us/CBR, inside the 15.625 us budget
   }
@@ -1741,11 +1721,9 @@ void cbrRefreshPhase(void (*cbr)()) {
  *
  * @note Function never returns - enters infinite LED blink loop
  * @note Global variable 'type' must be set to valid RamType enum value
- * @note OLED display only updates when OLED is defined in common.h
  * @note Called by test functions after all patterns pass successfully
  */
 void testOK(void) {
-#ifdef OLED
   // Display strategy:
   //   - First call (s_runCount == 1): full screen render via printTestOK.
   //   - Subsequent loop iterations: only the counter region needs updating,
@@ -1757,11 +1735,9 @@ void testOK(void) {
   } else {
     printTestOK(RAM_NAME());
   }
-#endif
   // Loop / stress mode: keep iterating until LOOP_RUN_LIMIT is reached, then
   // fall through to the steady success-blink so the rig halts gracefully with
-  // the final RUN counter still on screen. NOTE: deliberately OUTSIDE the
-  // #ifdef OLED block — loop mode must work in non-OLED builds too.
+  // the final RUN counter still on screen.
   if (CFG_LOOP_ACTIVE && s_runCount < LOOP_RUN_LIMIT) {
     s_runCount++;
     if (++s_runMod10 == 10) s_runMod10 = 0;
@@ -1872,7 +1848,6 @@ void loadConfig(void) {
   g_config = eeprom_read_byte((const uint8_t *)0);
 }
 
-#ifdef OLED
 /**
  * Read the three DIP switches as a packed 3-bit value
  *
@@ -1931,7 +1906,6 @@ static void renderConfigPage(void) {
   display.print(F("Toggle -> RESET"));
   OLED_END();
 }
-#endif  // OLED
 
 /**
  * Enter the EEPROM configuration page (never returns)
@@ -1957,7 +1931,6 @@ static void renderConfigPage(void) {
  *   6. Exit only via hardware RESET — the function loops forever.
  */
 void enterConfigMode(void) {
-#ifdef OLED
   // ---------- ENTRY SPLASH (same pattern as selfCheck) ----------
   // QR code + "Setup" + version string, accompanied by a 2.5 s
   // police-light effect so the user can confirm they intentionally
@@ -2001,16 +1974,6 @@ void enterConfigMode(void) {
     refDIPs = dips;
     renderConfigPage();
   }
-#else
-  // No OLED -> just halt; settings cannot be configured without display.
-  setupLED();
-  while (true) {
-    setLED(LED_RED);
-    delay(500);
-    setLED(LED_OFF);
-    delay(500);
-  }
-#endif
 }
 
 //=======================================================================================

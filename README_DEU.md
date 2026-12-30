@@ -61,7 +61,7 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 21 unterschiedliche Vi
 | 514400 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | |
 | 514402 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | Static Column |
 | 514410 | 1 M × 4 | auf Platine | ✓ | 16 ms | 12.0 s | Write per Bit. Die Maske wird bei der Erkennung geprüft, Anzeige „514410 1Mx4-WPB“. Neu in 5.3.0 |
-| 514100 | 4 M × 1 | Adapter V2 <sup>3)</sup> | ✓ nur V2 | 16 ms | ~78 s | Nur SOJ oder ZIP. Neu in 5.3.0 |
+| 514100 | 4 M × 1 | Adapter V2 <sup>3)</sup> | ✓ nur V2 | 16 ms | 74 s | Nur SOJ oder ZIP. Neu in 5.3.0 |
 
 <sup>1)</sup> Halb-gute 4164-Chips, verkauft als 32K × 1. Seit Firmware 4.2.3 standardmässig aktiviert. Details siehe [32K-Dokumentation](Docs/32K-Option).<br/>
 <sup>2)</sup> Das ZIP-Pinout der 1M × 1 und 4M × 1 unterscheidet sich vom ZIP-Pinout der 256K × 4 / 1M × 4, deshalb können 511000 und 514100 im ZIP-Gehäuse nicht im ZIP-Sockel auf der Platine getestet werden. Der separate ZIP/SOJ-Adapter bietet die passenden ZIP-Sockel für 1M × 1, 4M × 1 und 256K × 1 (41256, 41257, 41258) sowie zwei SOJ-Sockel: 20-polig für 256K × 4 und 1M × 4, 18-polig für 1M × 1 und 4M × 1.<br/>

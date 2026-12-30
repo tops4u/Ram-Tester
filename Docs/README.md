@@ -393,7 +393,7 @@ Both results stay until you press RESET or remove power.
 | 514256 | 256K×4 | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 8 ms | 3.5 s | 3, 1 |
 | 514258 | 256K×4 Static Column | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 8 ms | 3.5 s | 3, 3 |
 | 511000 | 1M×1 | 2 | ZIF, Multi Adapter (ZIP, SOJ) | 8 ms | 19.4 s | 2, 3 |
-| 514100 | 4M×1 | 2 | Multi Adapter V2 (ZIP, SOJ) | 16 ms | about 78 s | 2, 6 |
+| 514100 | 4M×1 | 2 | Multi Adapter V2 (ZIP, SOJ) | 16 ms | about 74 s | 2, 6 |
 | 514400 | 1M×4 | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 16 ms | 12.0 s | 3, 2 |
 | 514402 | 1M×4 Static Column | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 16 ms | 12.0 s | 3, 4 |
 | 514410 | 1M×4 Write per Bit | 1 | ZIF, ZIP, Multi Adapter (SOJ) | 16 ms | 12.0 s | 3, 5 |

@@ -1,10 +1,6 @@
 // common.h - Common definitions and functions for RAM Tester
 //=======================================================================================
 
-// ---- COMMENT THE FOLLOWING LINE TO DISABLE DISPLAY SUPPORT AND SPEED UP THE TESTER ------
-#define OLED
-// -----------------------------------------------------------------------------------------
-
 #ifndef COMMON_H
 #define COMMON_H
 
@@ -14,7 +10,6 @@
 // Version String
 #define VERSION_STR "5.3.0"
 
-#ifdef OLED
 #include "src/U8g2/U8g2lib.h"
 // Always 2-page buffer mode: 256 byte RAM, 4 passes per refresh.
 // (The 1-page variant is no longer carried since we ship our own stripped u8g2.)
@@ -105,7 +100,6 @@ const uint8_t custom_embedded_icons[195] U8G2_FONT_SECTION("custom_embedded_icon
 #define OLED_PREP() do { DDRB &= ~((1 << 4) | (1 << 5)); PORTB |= (1 << 4) | (1 << 5); } while (0)
 #define OLED_BEGIN() OLED_PREP(); display.firstPage(); do {
 #define OLED_END() } while (display.nextPage())
-#endif
 //=======================================================================================
 // GENERAL DEFINES AND CONSTANTS
 //=======================================================================================
