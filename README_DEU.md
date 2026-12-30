@@ -42,7 +42,7 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 21 unterschiedliche Vi
 
 ## Unterstützte DRAM-Typen (Geschwindigkeit mit aktueller Firmware)
 
-| Typ | Organisation | ZIP | SOJ <sup>2)</sup> | Retention Time | Testdauer | Bemerkung |
+| Typ | Organisation | ZIP | SOJ<sup>2)</sup> | Retention Time | Testdauer | Bemerkung |
 |-----|--------------|-----|-------------------|----------------|-----------|-----------|
 | 4027 | 4 K × 1 | – | – | 2ms | 0.2s | Benötigt das [4116-Adapterboard](Schematic/4116) |
 | 4816 | 16 K × 1 | – | – | 2ms | 0.7s | Nur 5V, kommt direkt in den ZIF-Sockel |
@@ -61,7 +61,7 @@ Ein schneller Open-Source-RAM-Tester zum Selbstbauen für 21 unterschiedliche Vi
 | 514400 | 1 M × 4 | integriert | ✓ | 16ms | 12s | |
 | 514402 | 1 M × 4 | integriert | ✓ | 16ms | 12s | Static Column |
 | 514410 | 1 M × 4 | integriert | ✓ | 16ms | 12s | Write per Bit. Die Maske wird bei der Erkennung geprüft. Neu in 5.3.0 |
-| 514100 | 4 M × 1 | Adapter<sup>3)</sup> | ✓ V2 | 16ms | 74s | Nur SOJ oder ZIP. Neu in 5.3.0 |
+| 514100 | 4 M × 1 | Adapter<sup>3)</sup> | V2 | 16ms | 74s | Nur SOJ oder ZIP. Neu in 5.3.0 |
 
 <sup>1)</sup> Halb-gute 4164-Chips, verkauft als 32K × 1. Seit Firmware 4.2.3 standardmässig aktiviert. Details siehe [32K-Dokumentation](Docs/32K-Option).<br/>
 <sup>2)</sup> Das ZIP-Pinout der 1M × 1 und 4M × 1 unterscheidet sich vom ZIP-Pinout der 256K × 4 / 1M × 4, deshalb können 511000 und 514100 im ZIP-Gehäuse nicht im ZIP-Sockel auf der Platine getestet werden. Der separate ZIP/SOJ-Adapter bietet die passenden ZIP-Sockel für 1M × 1, 4M × 1 und 256K × 1 (41256, 41257, 41258) sowie zwei SOJ-Sockel: 20-polig für 256K × 4 und 1M × 4, 18-polig für 1M × 1 und 4M × 1.<br/>
@@ -75,9 +75,9 @@ Welche Herstellerbezeichnungen zu welchem Typ gehören, steht in der [Kompatibil
 
 | Kapazität | DIP | Testdauer |
 |----------|-----|-----------|
-| 256 × 1 | 82S16, 82S17 <sup>1)</sup> <sup>3)</sup> | 0.3 s |
-| 1 K × 4 | 2114 <sup>1)</sup> | 0.4 s |
-| 4 K × 1 | 2147 <sup>1)</sup> <sup>2)</sup> | 0.7 s |
+| 256 × 1 | 82S16, 82S17<sup>1)</sup> <sup>3)</sup> | 0.3 s |
+| 1 K × 4 | 2114<sup>1)</sup> | 0.4 s |
+| 4 K × 1 | 2147<sup>1)</sup> <sup>2)</sup> | 0.7 s |
 
 <sup>1)</sup> **ACHTUNG:** SRAMs müssen um 180° gedreht eingesetzt werden: 2114 und 2147 mit Pin 10, 82S16 und 82S17 mit Pin 9 des SRAM auf der Pin-1-Markierung des ZIF-Sockels.<br/>
 <sup>2)</sup> Statisches 4K × 1-RAM mit getrenntem Dateneingang und -ausgang (2147, 2147H und pinkompatible Typen, siehe [Kompatibilitätsliste](compatibility.md)). Unterstützt seit Firmware 5.2.0.<br/>
